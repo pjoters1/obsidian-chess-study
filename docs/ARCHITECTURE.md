@@ -8,6 +8,7 @@ Chess Study is a JavaScript Obsidian plugin. The manifest declares plugin ID `ch
 | --- | --- |
 | [`src/main.js`](../src/main.js) | Obsidian plugin lifecycle, view and modals, board input, drill and Review state, hints, and clipboard actions. |
 | [`src/core.js`](../src/core.js) | PGN parsing, legal move validation via chess.js, position and group indexing, SRS, trouble-spot aggregation, variation comparison, and prompt formatting. |
+| [`src/vision.js`](../src/vision.js) | Square coverage, piece relationships, bounded legal exchange estimates, move deltas, and tactical patterns using chess.js. Coordinates are independent of display orientation. |
 | [`src/store.js`](../src/store.js) | Scans and writes plugin data using Obsidian's Vault API. Validates records and merges data when loading. |
 | [`src/engine.js`](../src/engine.js) | On-demand Stockfish 10 analysis in a local single-threaded Blob worker, using UCI. Searches up to three candidates and can search the expected or attempted move separately. Terminates the worker and revokes its URL after each analysis. |
 | [`src/sound.js`](../src/sound.js) | Synthesizes move, capture, check, mate, and miss sounds with Web Audio. Audio starts after a user gesture, and the mute setting is device-local. |
@@ -24,10 +25,18 @@ The position key uses the first four FEN fields: piece placement, side to move, 
 ## Training and progress
 
 - A drill plays the opponent's reference moves automatically. Scheduled reviews and exact replays target one line. In extra training with all variations selected, a legal move can switch to another indexed line in the selected group.
-- A rejected legal move leaves the board at the decision. Three consecutive rejections reveal the expected move. A hint is recorded once per decision and reset when the move advances. Showing saved study notes or opening variation comparison during a practice decision uses the same hint tracking.
+- A rejected legal move leaves the board at the decision. Three consecutive rejections reveal the expected move. A hint is recorded once per decision and reset when the move advances. Saved study notes, variation comparison, and visible Board Vision coverage use the same hint tracking. With coverage left on, the next practice decision records a hint when it appears.
 - Each completed variation contributes one attempt. Events also store move attempts, correct moves, hints, and decision records. Focused practice logs one decision as a `trouble` event and is excluded from variation totals and scheduling. Review mode navigates the reference moves without logging attempts.
+- Tap or drag submits one legal move to the learner attempt handler. A promotion request can be fulfilled once at its original decision, so repeated activation of a stale choice cannot submit another attempt. Automatic moves use the position-advance path directly.
 - SRS is derived from each line's events in chronological order, with event ID as the tie-breaker. Extra events leave SRS alone. Eligible scheduled and legacy events must have started and finished when due, using completion time for older events without a start time. This also prevents overlapping reviews on two devices from advancing the same due interval twice. Perfect reviews advance through 1, 3, 7, 14, 30, and 60 days. A miss or hint resets the streak and schedules a retry in 10 minutes.
 - Trouble spots aggregate completed decisions by position and expected move across transpositions. Two consecutive clean decisions recover a spot. A later miss or hint resets recovery. Both full variations and focused practice contribute decisions.
+
+## Board Vision
+
+- Coverage and defense use geometric reach. The relationship graph also annotates attacks with legal captures under each side’s turn. En passant is included for the actual side to move. A live check can restrict that side’s captures. Undefended markers exclude kings, and attacked-and-undefended markers use geometric reach so even a pinned attacker can be visible.
+- Exchange estimates compare material gained from a legal capture and up to three legal recaptures on its destination. Either side may stop the exchange. This captures basic x-rays, pinned recaptures, king safety, and promotion values. A favorable estimate on a geometrically defended piece triggers the exchange marker. The estimate covers a short sequence on one square and omits other moves and long-term compensation.
+- Move impact tracks a surviving piece back to its original square, including both castling pieces and the promoting pawn. It compares the presence of control by color, new attack and defense relationships, and whether an opponent’s favorable exchange became available. Drill and focused practice supply actual move results. Review supplies the prior ply of the displayed position.
+- Absolute and relative pins use occupied squares along a slider’s ray. Forks require at least two plausible non-pawn targets, or a checked king and another plausible target. A discovered attack is a new line from a stationary slider opened by the last move. King skewer indicators require a direct check with a valuable piece behind the king and a follow-up capture available after each legal evasion. These are position patterns, with game outcomes outside their scope.
 
 ## Vault storage
 

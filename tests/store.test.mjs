@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {Store,encode,decode,noteKey} from '../src/store.js';
-import {makeRepertoire} from '../src/core.js';
+import {DAY,makeRepertoire,progressFor} from '../src/core.js';
 class Vault{
   constructor(){this.files=new Map();this.folders=new Set()}
   getAbstractFileByPath(p){return this.files.get(p)||this.folders.has(p)&&{path:p}}
@@ -41,3 +41,26 @@ await a.saveNote(groupNote);
 assert.equal((await b.load()).notes.find(n=>noteKey(n)===noteKey(groupNote)).text,groupNote.text);
 assert.equal((await b.load()).warnings.length,0);
 console.log('Group notes persist and load on the second device.');
+
+const existingVault=new Vault(),line=rep.lines[0].id;
+const reviewAt=Date.UTC(2026,11,1);
+const legacy={id:'legacy-review',rep:rep.id,line,at:reviewAt,attempts:2,correct:2,hints:0,perfect:true};
+const inherited={schema:1,rep:rep.id,scope:'group',target:'English',text:'Existing group note',updatedAt:reviewAt};
+await existingVault.create('Chess Trainer/Repertoires/Existing.md',encode('Existing',rep));
+await existingVault.create('Chess Trainer/Progress/Device-legacy-2026-12.md',encode('Progress',{schema:1,events:[legacy]}));
+await existingVault.create('Chess Trainer/Notes/Existing.md',encode('Existing note',inherited));
+await existingVault.create('Chess Trainer/Groups/Existing.md',encode('Existing groups',{schema:1,rep:rep.id,groups:{[line]:'English / Repertoire'}}));
+const existingStore=new Store(existingVault);
+await existingStore.append({rep:rep.id,line,at:reviewAt+DAY+1,kind:'extra',attempts:1,correct:0,moveAttempts:1,correctMoves:1,hints:1,perfect:false,
+  decisions:[{fen:rep.lines[0].fen,expected:'c4',hint:true,reason:'board vision'}]});
+const upgraded=await existingStore.load();
+assert.equal(upgraded.reps[0].id,rep.id);
+assert.deepEqual(upgraded.reps[0].lines,rep.lines);
+assert.equal(upgraded.groups[rep.id][line],'English / Repertoire');
+assert.equal(noteKey(upgraded.notes[0]),noteKey(inherited));
+assert.equal(upgraded.notes[0].text,inherited.text);
+assert.deepEqual(upgraded.events.find(e=>e.id===legacy.id),legacy);
+const {due,streak,reviews,extra}=progressFor(upgraded.events,rep.id,line);
+assert.deepEqual({due,streak,reviews,extra},{due:reviewAt+DAY,streak:1,reviews:1,extra:1});
+assert.deepEqual(upgraded.warnings,[]);
+console.log('Existing vault fixtures load alongside a Board Vision event without changing their schedule.');

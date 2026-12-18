@@ -1,13 +1,28 @@
 import { Plugin,ItemView,Modal,Notice,Platform } from 'obsidian';
-import { Chess,uci,play,key,formatMoves,boardAt,makeRepertoire,positionIndex,progressFor,chooseLine,buildPrompt,QUESTIONS,automaticGroup,normalizeGroup,lineGroup,inGroup,groupOptions,groupAncestors,troubleSpots,compareLines,comparisonPrompt,moveLabel } from './core.js';
+import { Chess,uci,play,key,formatMoves,boardAt,boardAxes,boardFiles,makeRepertoire,positionIndex,progressFor,chooseLine,buildPrompt,QUESTIONS,automaticGroup,normalizeGroup,lineGroup,inGroup,groupOptions,groupAncestors,troubleSpots,compareLines,comparisonPrompt,moveLabel } from './core.js';
 import { Store,isChessData,noteKey } from './store.js';
 import { analyzePosition } from './engine.js';
 import { ChessSound } from './sound.js';
+import { squareCoverage,coverageCategory,pieceRelationships,moveImpact,tacticalRelationships } from './vision.js';
 import englishPgn from './english.pgn';
 const VIEW='chess-study-view';
 const pieces={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const names={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
-const fileNames='abcdefgh';
+const visionLayers=[['my','My coverage'],['opponent','Opponent coverage'],['contested','Contested squares'],['combined','Combined coverage'],['off','Coverage off']];
+const relationshipOptions=[
+  ['attack','Attack arrows','→'],['defense','Defense arrows','→'],
+  ['undefended','Undefended pieces','U'],['attackedUndefended','Attacked and undefended','!'],
+  ['unfavorable','Potentially unfavorable exchanges','±']
+];
+const tacticalOptions=[
+  ['absolutePin','Absolute pins','P'],['relativePin','Relative pins','R'],['fork','Forks','F'],
+  ['discovered','Discovered attacks','D'],['skewer','King skewers','S']
+];
+const impactLegend=[
+  ['wControl','White control','W'],['bControl','Black control','B'],['contestChange','Contested','C'],
+  ['newAttack','New attack','A'],['newDefense','New defense','D'],['newExposure','Newly exposed','!']
+];
+const tacticLabel=new Map(tacticalOptions.map(([id,label])=>[id,label]));
 function el(parent,tag,cls,text){
   const e=parent.ownerDocument.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;parent.appendChild(e);return e;
 }
@@ -17,6 +32,41 @@ function button(parent,text,cb,cls='',disabled=false){
 function select(parent,label,options,value,cb){
   const wrap=el(parent,'label','cs-field');el(wrap,'span','cs-label',label);
   const s=el(wrap,'select','cs-select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=el(s,'option','',t);o.value=v;}s.value=value;s.addEventListener('change',()=>cb(s.value));return s;
+}
+function checkbox(parent,label,checked,onChange){
+  const wrap=el(parent,'label','cs-vision-checkbox');
+  const input=el(wrap,'input');input.type='checkbox';input.checked=checked;
+  el(wrap,'span','',label);
+  input.addEventListener('change',()=>onChange(input.checked));
+  return input;
+}
+function boardArrow(svg,axes,from,to,kind,geometric=false){
+  const ns=svg.namespaceURI;
+  const point=sq=>[axes.files.indexOf(sq[0])+.5,axes.ranks.indexOf(Number(sq[1]))+.5];
+  const [x1,y1]=point(from),[x2,y2]=point(to);
+  const length=Math.hypot(x2-x1,y2-y1),dx=(x2-x1)/length,dy=(y2-y1)/length;
+  const hint=kind==='hint',start=hint?0:.28,end=hint?0:.31;
+  const tipX=x2-dx*end,tipY=y2-dy*end;
+  const depth=hint ? .38 : .20,width=hint ? .23 : .13;
+  const baseX=tipX-dx*depth,baseY=tipY-dy*depth;
+  const arrow=svg.ownerDocument.createElementNS(ns,'g');
+  arrow.setAttribute('class','cs-arrow-'+kind+(geometric?' cs-geometric':''));
+  arrow.dataset.from=from;arrow.dataset.to=to;
+  const line=svg.ownerDocument.createElementNS(ns,'line');
+  line.setAttribute('x1',x1+dx*start);line.setAttribute('y1',y1+dy*start);
+  line.setAttribute('x2',baseX);line.setAttribute('y2',baseY);
+  line.setAttribute('stroke-width',hint ? .19 : .09);line.setAttribute('stroke-linecap','round');
+  arrow.appendChild(line);
+  const head=svg.ownerDocument.createElementNS(ns,'polygon');
+  head.setAttribute('points',[[tipX,tipY],[baseX-dy*width,baseY+dx*width],[baseX+dy*width,baseY-dx*width]].map(p=>p.join(',')).join(' '));
+  arrow.appendChild(head);svg.appendChild(arrow);
+}
+
+function boardSvg(board,cls){
+  const svg=board.ownerDocument.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 8 8');svg.setAttribute('class',cls);svg.setAttribute('aria-hidden','true');
+  board.appendChild(svg);
+  return svg;
 }
 const sideName=color=>color==='w'?'White':'Black';
 function dueLabel(p){
@@ -120,9 +170,9 @@ class GroupNotesModal extends Modal{
 function previewBoard(parent,fen,color,label,lastMove){
   const game=new Chess(fen),board=el(parent,'div','cs-board cs-preview-board');
   board.setAttribute('role','img');board.setAttribute('aria-label',label+' chess position');
-  const ranks=color==='w'?[8,7,6,5,4,3,2,1]:[1,2,3,4,5,6,7,8],files=color==='w'?[...fileNames]:[...fileNames].reverse();
+  const {files,ranks}=boardAxes(color);
   ranks.forEach((rank,ri)=>files.forEach((file,fi)=>{
-    const p=game.get(file+rank),sq=el(board,'div','cs-square '+((fileNames.indexOf(file)+rank)%2===0?'cs-light':'cs-dark'));
+    const p=game.get(file+rank),sq=el(board,'div','cs-square '+((boardFiles.indexOf(file)+rank)%2===0?'cs-light':'cs-dark'));
     if(lastMove&&(lastMove.uci.slice(0,2)===file+rank||lastMove.uci.slice(2,4)===file+rank))sq.classList.add('cs-last');
     if(fi===0)el(sq,'span','cs-rank',String(rank));if(ri===7)el(sq,'span','cs-file-label',file);
     if(p)el(sq,'span','cs-piece '+(p.color==='w'?'cs-white':'cs-black'),pieces[p.type]);
@@ -184,12 +234,13 @@ class CompareModal extends Modal{
 }
 
 class PromotionModal extends Modal{
-  constructor(app,callback){super(app);this.callback=callback}
+  constructor(app,callback,onDismiss){super(app);this.callback=callback;this.onDismiss=onDismiss}
   onOpen(){
     el(this.contentEl,'h2','','Promote pawn');
     const r=el(this.contentEl,'div','cs-row');
-    for(const p of ['q','r','b','n'])button(r,pieces[p]+' '+names[p],()=>{this.close();this.callback(p)},'cs-secondary');
+    for(const p of ['q','r','b','n'])button(r,pieces[p]+' '+names[p],()=>{this.callback(p);this.close()},'cs-secondary');
   }
+  onClose(){this.onDismiss();this.contentEl.replaceChildren()}
 }
 class StudyView extends ItemView{
   constructor(leaf,plugin){
@@ -197,7 +248,9 @@ class StudyView extends ItemView{
     this.reps=[];this.events=[];this.rep=null;this.line=null;this.index=new Map();
     this.mode='drill';this.scope='all';this.groupScope='';this.groups={};this.dueOnly=true;this.setupOpen=true;this.orientation=null;this.game=null;this.cursor=0;this.history=[];
     this.selected=null;this.legal=[];this.lastMove=null;this.lastDecision=null;this.attempted=null;
-    this.attempts=0;this.correct=0;this.hints=0;this.decisions=[];this.missStreak=0;this.hintUci=null;this.hintedPosition=null;this.completed=false;this.busy=false;this.timer=null;this.savePending=false;
+    this.attempts=0;this.correct=0;this.hints=0;this.decisions=[];this.missStreak=0;this.hintUci=null;this.decisionHint=null;this.visionHint=null;this.completed=false;this.busy=false;this.timer=null;this.savePending=false;
+    this.visionEnabled=false;this.visionLayer='combined';this.visionInspect=false;this.inspectedSquare=null;
+    this.visionOptions=new Set();this.visionSections=new Set();this.lastPlayed=null;
     this.status='';this.statusKind='';this.lastLineId=null;this.question='why';this.custom='';
     this.contextMode='current';this.analyses=new Map();this.analysing=null;this.active=false;this.reloadTimer=null;this.notes=[];this.noteDrafts=new Map();this.notesOpen=false;this.spotSelection='';this.includeRecovered=false;this.activeSpot=null;this.lastSpotId=null;this.groupNoteSelection='';
   }
@@ -291,9 +344,9 @@ class StudyView extends ItemView{
     if(!chosen){this.setupOpen=true;this.status=spots.length?'All trouble spots in this selection are recovered. Include recovered spots to practice again.':'No recorded trouble spots here. Complete a drill with missed moves or hints first.';this.statusKind='';this.render();return;}
     this.sound?.unlock();this.cancelTimer();
     this.activeSpot=chosen;this.sessionKind='trouble';this.sessionStartedAt=Date.now();this.sessionGroup=this.groupScope;this.sessionScope=chosen.line.id;this.sessionFen=chosen.line.fen;
-    this.line=chosen.line;this.cursor=chosen.ply;this.game=boardAt(this.line,this.cursor);this.history=this.line.moves.slice(0,this.cursor).map(m=>({san:m.san,uci:m.uci}));
+    this.line=chosen.line;this.cursor=chosen.ply;this.game=boardAt(this.line,this.cursor);this.lastPlayed=null;this.history=this.line.moves.slice(0,this.cursor).map(m=>({san:m.san,uci:m.uci}));
     const last=this.history.at(-1);this.lastMove=last?{from:last.uci.slice(0,2),to:last.uci.slice(2,4)}:null;
-    this.lastDecision=null;this.attempted=null;this.selected=null;this.legal=[];this.attempts=0;this.correct=0;this.hints=0;this.decisions=[];this.missStreak=0;this.hintUci=null;this.hintedPosition=null;this.notesOpen=false;this.setupOpen=false;this.completed=false;this.contextMode='current';this.statusKind='';
+    this.lastDecision=null;this.attempted=null;this.selected=null;this.legal=[];this.attempts=0;this.correct=0;this.hints=0;this.decisions=[];this.missStreak=0;this.hintUci=null;this.decisionHint=null;this.visionHint=null;this.notesOpen=false;this.setupOpen=false;this.completed=false;this.contextMode='current';this.statusKind='';
     this.status='Trouble spot · '+sideName(this.rep.color)+' to move';this.render();
   }
   start(options={}){
@@ -314,8 +367,8 @@ class StudyView extends ItemView{
     const progress=progressFor(this.events,this.rep.id,line.id);
     this.sessionKind=this.mode==='review'?'review':options.extra||!this.dueOnly||progress.due>now?'extra':'scheduled';
     this.sessionStartedAt=now;this.sessionGroup=this.groupScope;
-    this.setupOpen=false;this.sessionScope=options.exact?line.id:this.scope;this.sessionFen=line.fen;this.line=line;this.game=new Chess(line.fen);this.cursor=0;this.history=[];this.lastMove=null;this.lastDecision=null;this.attempted=null;
-    this.selected=null;this.legal=[];this.attempts=0;this.correct=0;this.hints=0;this.decisions=[];this.missStreak=0;this.hintUci=null;this.hintedPosition=null;this.notesOpen=false;
+    this.setupOpen=false;this.sessionScope=options.exact?line.id:this.scope;this.sessionFen=line.fen;this.line=line;this.game=new Chess(line.fen);this.cursor=0;this.history=[];this.lastMove=null;this.lastPlayed=null;this.lastDecision=null;this.attempted=null;
+    this.selected=null;this.legal=[];this.attempts=0;this.correct=0;this.hints=0;this.decisions=[];this.missStreak=0;this.hintUci=null;this.decisionHint=null;this.visionHint=null;this.notesOpen=false;
     this.completed=false;this.statusKind='';this.status=this.mode==='drill'?(this.sessionKind==='scheduled'?'Scheduled review · starting…':'Extra training · starting…'):'Review the moves at your own pace.';this.contextMode='current';
     this.render();if(this.mode==='drill')this.advanceOpponent();
   }
@@ -349,7 +402,8 @@ class StudyView extends ItemView{
     if(!ref)throw new Error('No reference move.');
     if(key(this.game.fen())!==key(ref.before))throw new Error('Reference FEN does not match current board.');
     const actual=play(this.game,ref.uci);
-    this.history.push({san:actual.san,uci:ref.uci});this.lastMove=actual;this.cursor++;this.selected=null;this.legal=[];this.attempted=null;this.missStreak=0;this.hintUci=null;this.hintedPosition=null;if(this.isPractice())this.notesOpen=false;this.sound?.move(actual,this.game);
+    this.lastPlayed=actual;
+    this.history.push({san:actual.san,uci:ref.uci});this.lastMove=actual;this.cursor++;this.selected=null;this.legal=[];this.attempted=null;this.missStreak=0;this.hintUci=null;this.decisionHint=null;this.visionHint=null;if(this.isPractice())this.notesOpen=false;this.sound?.move(actual,this.game);
   }
   chooseSquare(square){
     this.sound?.unlock();if(!this.turnReady())return;
@@ -361,13 +415,23 @@ class StudyView extends ItemView{
   }
   tryFromTo(from,to){
     if(!this.turnReady())return;
+    if(this.promotion?.game===this.game&&this.promotion.cursor===this.cursor)return;
     const options=this.game.moves({square:from,verbose:true}).filter(m=>m.to===to);
     if(!options.length){this.selected=null;this.legal=[];this.status='That move is not legal in this position.';this.statusKind='warn';this.sound?.play('miss');this.render();return}
-    if(options.length>1){new PromotionModal(this.app,p=>this.tryMove(options.find(m=>m.promotion===p)||options[0])).open();return}
+    if(options.length>1){
+      const request={game:this.game,cursor:this.cursor};
+      this.promotion=request;
+      new PromotionModal(this.app,p=>{
+        if(this.promotion!==request||request.game!==this.game||request.cursor!==this.cursor)return;
+        this.promotion=null;
+        this.tryMove(options.find(m=>m.promotion===p));
+      },()=>{if(this.promotion===request)this.promotion=null}).open();
+      return;
+    }
     this.tryMove(options[0]);
   }
   tryMove(move){
-    const expected=this.expected();if(!expected||!this.turnReady())return;
+    const expected=this.expected();if(!move||!expected||!this.turnReady())return;
     const actualUci=uci(move),ctx=this.currentCtx();this.selected=null;this.legal=[];
     if(actualUci===expected.uci){
       if(this.isPractice()){this.attempts++;this.correct++;this.decisions.push({fen:ctx.fen,expected:expected.san,played:move.san,correct:true});}
@@ -378,6 +442,8 @@ class StudyView extends ItemView{
     }
     const alternative=(this.index.get(key(this.game.fen()))||[]).find(a=>a.move.uci===actualUci&&a.line.id!==this.line.id);
     if(this.mode==='drill'&&this.sessionKind==='extra'&&this.sessionScope==='all'&&alternative&&inGroup(alternative.line,this.sessionGroup,this.groupOverrides())){
+      // Coverage also assisted the accepted continuation when extra training changes lines.
+      if(this.visionHint)this.visionHint.expected=alternative.move.san;
       this.attempts++;this.correct++;this.decisions.push({fen:ctx.fen,expected:alternative.move.san,played:move.san,correct:true});
       this.lastDecision={...ctx,expected:alternative.move.san,expectedUci:actualUci};
       this.line=alternative.line;this.cursor=alternative.ply;
@@ -400,15 +466,19 @@ class StudyView extends ItemView{
     const clamped=Math.max(0,Math.min(n,this.line.moves.length));
     if(clamped===this.cursor+1)this.lastDecision=this.currentCtx();
     const forward=clamped===this.cursor+1;this.game=boardAt(this.line,clamped);this.cursor=clamped;if(forward){this.sound?.unlock();const m=this.line.moves[clamped-1];this.sound?.move({captured:m?.san?.includes('x')},this.game);}this.history=this.line.moves.slice(0,clamped).map(m=>({san:m.san,uci:m.uci}));
-    this.lastMove=clamped?{from:this.line.moves[clamped-1].uci.slice(0,2),to:this.line.moves[clamped-1].uci.slice(2,4)}:null;
+    const previous=clamped?this.line.moves[clamped-1]:null;
+    this.lastPlayed=previous?play(new Chess(previous.before),previous.uci):null;
+    this.lastMove=this.lastPlayed;
     this.selected=null;this.legal=[];this.attempted=null;this.hintUci=null;this.missStreak=0;this.contextMode='current';this.statusKind='';this.status=clamped===this.line.moves.length?'End of variation.':'Review the next repertoire move.';this.render();
   }
   recordHint(reason){
-    if(!this.isPractice()||!this.turnReady()||!this.expected())return;
-    const position=key(this.game.fen())+'|'+this.cursor;
-    if(this.hintedPosition===position)return;
-    this.hintedPosition=position;this.hints++;
-    this.decisions.push({fen:this.game.fen(),expected:this.expected().san,hint:true,reason});
+    const expected=this.expected();
+    if(!this.isPractice()||!this.turnReady()||!expected)return null;
+    if(!this.decisionHint){
+      this.decisionHint={fen:this.game.fen(),expected:expected.san,hint:true,reason};
+      this.decisions.push(this.decisionHint);this.hints++;
+    }
+    return this.decisionHint;
   }
   hint(){
     if(!this.turnReady()||!this.isPractice()||!this.expected())return;
@@ -461,7 +531,15 @@ class StudyView extends ItemView{
   }
   render(){
     if(!this.active)return;
-    this.cancelDrag?.();const c=this.contentEl,scroll=c.scrollTop;c.replaceChildren();
+    this.cancelDrag?.();const c=this.contentEl,scroll=c.scrollTop;
+    const focused=c.ownerDocument.activeElement;
+    const visionControl=c.contains(focused)?focused.dataset?.visionControl:null;
+    const focusedSquare=this.visionInspect&&c.contains(focused)?focused.dataset?.square:null;
+    for(const section of c.querySelectorAll('details[data-vision-section]')){
+      if(section.open)this.visionSections.add(section.dataset.visionSection);
+      else this.visionSections.delete(section.dataset.visionSection);
+    }
+    c.replaceChildren();
     const root=el(c,'div','cs-app');
     const head=el(root,'div','cs-header');
     const h=el(head,'div');el(h,'h2','cs-title','Chess Study');el(h,'div','cs-muted',this.line?this.rep.name+' · '+sideName(this.rep.color)+' · '+(this.mode==='trouble'?'Trouble spot':this.mode==='drill'?(this.sessionKind==='scheduled'?'Scheduled review':'Extra training'):'Review'):'Opening repertoire trainer');
@@ -522,7 +600,13 @@ class StudyView extends ItemView{
     button(lineHead,'Flip',()=>{this.orientation=(this.orientation||this.rep.color)==='w'?'b':'w';this.render()},'cs-secondary');
     const percent=this.mode==='trouble'?(this.completed?100:0):Math.min(100,100*this.cursor/Math.max(1,this.line.moves.length));
     const meter=el(left,'div','cs-progress');const fill=el(meter,'div','cs-progress-fill');fill.style.width=percent+'%';
-    this.renderBoard(left);
+    // Record assistance when it is displayed, including after the opponent replies.
+    if(this.visionEnabled&&this.visionAssistanceVisible())this.visionHint=this.recordHint('board vision')||this.visionHint;
+    const vision=this.visionEnabled?this.boardVision():null;
+    this.renderVisionControls(left);
+    this.renderBoard(left,vision);
+    if(this.visionOptions.has('impact')&&vision)this.renderMoveImpact(left,vision.impact);
+    if(this.visionInspect)this.renderSquareInspector(left,vision);
     const boardFooter=el(left,'div','cs-boardfooter');
     el(boardFooter,'span','cs-muted',this.mode==='trouble'?(this.completed?'1 / 1 decision':'0 / 1 decision'):this.cursor+' / '+this.line.moves.length+' moves');
     if(this.isPractice()){
@@ -544,14 +628,190 @@ class StudyView extends ItemView{
     this.renderCoach(right);
     this.renderNotes(right);
     this.renderDetails(right);
+    if(visionControl)c.querySelector(`[data-vision-control="${visionControl}"]`)?.focus({preventScroll:true});
+    if(focusedSquare)c.querySelector(`[data-square="${focusedSquare}"]`)?.focus({preventScroll:true});
     c.scrollTop=scroll;
   }
-  renderBoard(parent){
+  visionAssistanceVisible(){
+    const impact=this.visionOptions.has('impact');
+    return (impact?!!this.lastPlayed:this.visionLayer!=='off')||
+      this.visionOptions.size>Number(impact)||(this.visionInspect&&!!this.inspectedSquare);
+  }
+  boardVision(){
+    const fen=this.game.fen(),last=this.lastPlayed;
+    if(this.visionPosition?.fen!==fen)this.visionPosition={fen,coverage:squareCoverage(this.game)};
+    const position=this.visionPosition;
+    if(this.visionInspect||this.visionOptions.size){
+      position.pieces??=pieceRelationships(this.game,position.coverage);
+    }
+    const needsImpact=last&&(this.visionOptions.has('impact')||this.visionOptions.has('discovered'));
+    if(needsImpact&&position.last!==last){
+      const before=new Chess(last.before),coverage=squareCoverage(before);
+      position.impact=moveImpact(before,last,{coverage,pieces:pieceRelationships(before,coverage)},position);
+      position.last=last;
+      position.tactics=null;
+    }
+    const impact=needsImpact?position.impact:null;
+    let tactics=[];
+    if(tacticalOptions.some(([id])=>this.visionOptions.has(id))){
+      if(position.tacticsImpact!==impact)position.tactics=null;
+      position.tactics??=tacticalRelationships(this.game,position.pieces,impact);
+      position.tacticsImpact=impact;
+      tactics=position.tactics.filter(({kind})=>this.visionOptions.has(kind));
+    }
+    return {...position,impact,tactics};
+  }
+  renderVisionOption(parent,id,label){
+    const input=checkbox(parent,label,this.visionOptions.has(id),enabled=>{
+      if(enabled)this.visionOptions.add(id);
+      else this.visionOptions.delete(id);
+      this.render();
+    });
+    input.dataset.visionControl=id;
+  }
+  renderVisionSection(parent,title,options){
+    const details=el(parent,'details','cs-vision-section');
+    details.dataset.visionSection=title;
+    const summary=el(details,'summary','',title);
+    summary.dataset.visionControl=title;
+    details.open=this.visionSections.has(title);
+    const controls=el(details,'div','cs-vision-controls');
+    for(const [id,label] of options)this.renderVisionOption(controls,id,label);
+  }
+  renderVisionControls(parent){
+    const panel=el(parent,'div','cs-vision');
+    const controls=el(panel,'div','cs-vision-controls');
+    const toggle=checkbox(controls,'Board Vision',this.visionEnabled,enabled=>{
+      this.visionEnabled=enabled;
+      if(!enabled){this.visionInspect=false;this.inspectedSquare=null;}
+      this.render();
+    });
+    toggle.dataset.visionControl='toggle';
+    if(this.isPractice())el(controls,'small','cs-muted','Visible assistance counts as a hint.');
+    if(!this.visionEnabled)return;
+    const options=el(panel,'div','cs-vision-controls');
+    const layer=select(options,'Coverage layer',visionLayers,this.visionLayer,value=>{this.visionLayer=value;this.render()});
+    layer.dataset.visionControl='layer';
+    const inspect=checkbox(options,'Inspect squares',this.visionInspect,enabled=>{
+      this.visionInspect=enabled;this.inspectedSquare=null;this.selected=null;this.legal=[];this.render();
+    });
+    inspect.dataset.visionControl='inspect';
+    this.renderVisionOption(options,'impact','Last move impact');
+    this.renderVisionSection(panel,'Piece relationships',relationshipOptions);
+    this.renderVisionSection(panel,'Tactical patterns',tacticalOptions);
+    const impact=this.visionOptions.has('impact');
+    layer.disabled=impact;
+    const legend=el(panel,'ul','cs-vision-legend cs-muted');
+    legend.setAttribute('aria-label','Coverage legend');
+    if(!impact){
+      for(const [category,label] of visionLayers.slice(0,3)){
+        if(this.visionLayer==='combined'||this.visionLayer===category)el(legend,'li','cs-vision-'+category,label);
+      }
+    }
+    const active=[...relationshipOptions,...tacticalOptions].filter(([id])=>this.visionOptions.has(id));
+    for(const [id,label,mark] of [...active,...(impact?impactLegend:[])]){
+      const key=el(legend,'li','cs-vision-key');
+      el(key,'span','cs-vision-mark cs-mark-'+id,mark).setAttribute('aria-hidden','true');
+      el(key,'span','',label);
+    }
+    if(impact)el(panel,'small','cs-muted','+ gained, − lost. The impact layer replaces square coverage.');
+    else el(panel,'small','cs-muted','Geometric coverage includes pinned pieces and adjacent king squares.');
+    if(this.visionOptions.has('attack'))el(panel,'small','cs-muted','Dashed attacks show geometric reach only. Solid arrows show captures if that side could move now.');
+    if(this.visionOptions.has('unfavorable')||tacticalOptions.some(([id])=>this.visionOptions.has(id))){
+      el(panel,'small','cs-muted','Patterns and exchange estimates are starting points for analysis.');
+    }
+  }
+  renderMoveImpact(parent,impact){
+    const panel=el(parent,'div','cs-vision-inspector cs-move-impact');
+    panel.setAttribute('role','status');
+    if(!impact){el(panel,'span','cs-muted','Play or review a move to see its impact.');return;}
+    const move=this.lastPlayed;
+    el(panel,'strong','',sideName(move.color)+' '+move.san+' · Move impact');
+    const list=squares=>squares.length?squares.slice(0,6).join(', ')+(squares.length>6?' +'+(squares.length-6)+' more':''):'none';
+    for(const color of ['w','b']){
+      const {gained,lost}=impact.control[color];
+      el(panel,'div','cs-muted',sideName(color)+' gained '+list(gained)+' · lost '+list(lost));
+    }
+    const changed=edges=>edges.map(({from,to})=>from+'→'+to);
+    el(panel,'div','cs-muted','Contested + '+list(impact.contested.gained)+' · − '+list(impact.contested.lost));
+    el(panel,'div','cs-muted','New attacks '+list(changed(impact.attacks))+' · new defenses '+list(changed(impact.defenses))+' · newly exposed '+list(impact.exposed));
+  }
+  renderSquareInspector(parent,vision){
+    const panel=el(parent,'div','cs-vision-inspector');
+    panel.setAttribute('role','status');
+    const square=this.inspectedSquare;
+    if(!square){el(panel,'span','cs-muted','Select a square to see which pieces cover it.');return;}
+    const influence=vision.coverage.get(square),occupant=this.game.get(square);
+    el(panel,'strong','',square+' · '+(influence.contested?'Contested':'Uncontested'));
+    for(const color of ['w','b']){
+      const sources=influence[color];
+      const role=occupant?.color===color?'defender':'attacker';
+      const summary=sideName(color)+' · '+sources.length+' '+role+(sources.length===1?'':'s');
+      el(panel,'div','cs-muted',sources.length?summary+' — '+sources.map(p=>names[p.type]+' '+p.square).join(', '):summary);
+    }
+    const relationships=vision.pieces?.get(square);
+    if(!relationships)return;
+    const label=sq=>names[vision.pieces.get(sq).piece.type]+' '+sq;
+    const attackLabel=(edge,sq)=>{
+      const active=vision.pieces.get(edge.from).piece.color===this.game.turn();
+      const status=edge.enPassant?'en passant':!edge.legal?'geometric':active?'legal capture':'capture if on move';
+      return label(sq)+' ('+status+')';
+    };
+    const list=(title,items)=>{if(items.length)el(panel,'div','cs-muted',title+' · '+items.join(', '));};
+    list('Attacks',relationships.attacks.map(edge=>attackLabel(edge,edge.to)));
+    list('Attacked by',relationships.attackers.map(edge=>attackLabel(edge,edge.from)));
+    list('Defends',relationships.defenses.map(edge=>label(edge.to)));
+    if(relationships.undefended)el(panel,'div','cs-muted','Undefended by friendly pieces');
+    if(relationships.gain>0)el(panel,'div','cs-muted','Estimated exchange gain for the attacker · '+relationships.gain+' pawn units');
+    for(const {kind,source,targets} of vision.tactics){
+      if(source===square||targets.includes(square))list(tacticLabel.get(kind),[label(source)+' → '+targets.map(label).join(', ')]);
+    }
+  }
+  renderVisionMarks(squareButton,square,vision){
+    const piece=vision.pieces?.get(square),impact=this.visionOptions.has('impact')?vision.impact:null;
+    const marks=[];
+    for(const [id,label,glyph] of relationshipOptions){
+      if(this.visionOptions.has(id)&&piece?.[id]===true)marks.push([id,label,glyph]);
+    }
+    for(const [id,label,glyph] of tacticalOptions){
+      if(vision.tactics.some(tactic=>tactic.kind===id&&tactic.mark===square))marks.push([id,label,glyph]);
+    }
+    if(impact){
+      for(const [id,label,glyph] of impactLegend.slice(0,3)){
+        const delta=id==='contestChange'?impact.contested:impact.control[id[0]];
+        if(delta.gained.includes(square))marks.push([id,label+' gained',glyph+'+']);
+        if(delta.lost.includes(square))marks.push([id,label+' lost',glyph+'−']);
+      }
+      for(const [id,label,glyph] of impactLegend.slice(3)){
+        const changed=id==='newAttack'?impact.attacks.some(edge=>edge.to===square)
+          :id==='newDefense'?impact.defenses.some(edge=>edge.to===square):impact.exposed.includes(square);
+        if(changed)marks.push([id,label,glyph]);
+      }
+    }
+    if(!marks.length)return;
+    const badges=el(squareButton,'span','cs-vision-badges');
+    badges.setAttribute('aria-hidden','true');
+    for(const [id,label,glyph] of marks)el(badges,'span','cs-vision-mark cs-mark-'+id,glyph).title=label;
+    squareButton.setAttribute('aria-label',squareButton.getAttribute('aria-label')+' · '+marks.map(([,label])=>label).join(', '));
+  }
+  renderVisionArrows(board,axes,vision){
+    if(!vision.pieces)return;
+    const inspected=this.visionInspect?this.inspectedSquare:null;
+    for(const [kind,property] of [['attack','attacks'],['defense','defenses']]){
+      if(!this.visionOptions.has(kind))continue;
+      let edges=[...vision.pieces.values()].flatMap(piece=>piece[property]);
+      if(inspected)edges=edges.filter(({from,to})=>from===inspected||to===inspected);
+      if(kind==='defense')edges.sort((a,b)=>vision.pieces.get(b.to).attackers.length-vision.pieces.get(a.to).attackers.length);
+      else edges.sort((a,b)=>Number(!!b.legal)-Number(!!a.legal)||(b.gain||0)-(a.gain||0));
+      if(!edges.length)continue;
+      const svg=boardSvg(board,'cs-vision-arrows');
+      for(const edge of edges.slice(0,8))boardArrow(svg,axes,edge.from,edge.to,kind,kind==='attack'&&!edge.legal);
+    }
+  }
+  renderBoard(parent,vision){
     const board=el(parent,'div','cs-board');
     board.setAttribute('role','group');board.setAttribute('aria-label','Chessboard');
-    const orient=this.orientation||this.rep.color;
-    const ranks=orient==='w'?[8,7,6,5,4,3,2,1]:[1,2,3,4,5,6,7,8];
-    const files=orient==='w'?[...fileNames]:[...fileNames].reverse();
+    const axes=boardAxes(this.orientation||this.rep.color),{files,ranks}=axes;
     // Pointer-driven piece-only dragging avoids the browser's full-square
     // HTML drag preview. Mobile retains tap-to-move.
     let drag=null,suppressClick=false;
@@ -564,7 +824,7 @@ class StudyView extends ItemView{
     };
     this.cancelDrag=cleanup;
     const beginDrag=(e,b,glyph,sq)=>{
-      if(e.button!==0||e.pointerType==='touch'||!this.turnReady())return;
+      if(!e.isPrimary||e.button!==0||e.pointerType==='touch'||!this.turnReady())return;
       this.sound?.unlock();suppressClick=false;this.dragActive=true;drag={id:e.pointerId,button:b,glyph,sq,x:e.clientX,y:e.clientY,ghost:null};
       try{b.setPointerCapture(e.pointerId)}catch{}
     };
@@ -588,31 +848,35 @@ class StudyView extends ItemView{
     board.addEventListener('pointercancel',cleanup);
     board.addEventListener('lostpointercapture',cleanup);
     ranks.forEach((rank,ri)=>files.forEach((file,fi)=>{
-      const sq=file+rank,p=this.game.get(sq),b=el(board,'button','cs-square '+((fileNames.indexOf(file)+rank)%2===0?'cs-light':'cs-dark'));
+      const sq=file+rank,p=this.game.get(sq),b=el(board,'button','cs-square '+((boardFiles.indexOf(file)+rank)%2===0?'cs-light':'cs-dark'));
       b.type='button';b.dataset.square=sq;b.setAttribute('aria-label',sq+(p?' '+sideName(p.color)+' '+names[p.type]:' empty'));
+      if(vision&&!this.visionOptions.has('impact')&&this.visionLayer!=='off'){
+        const category=coverageCategory(vision.coverage.get(sq),this.rep.color,this.visionLayer);
+        if(category)b.classList.add('cs-vision-'+category);
+      }
+      if(this.visionInspect){
+        b.setAttribute('aria-pressed',String(this.inspectedSquare===sq));
+        b.addEventListener('click',()=>{this.inspectedSquare=sq;this.render()});
+      }else{
+        b.addEventListener('click',()=>{if(suppressClick||!board.isConnected)return;this.chooseSquare(sq)});
+      }
       if(this.selected===sq)b.classList.add('cs-selected');
       if(this.lastMove&&(this.lastMove.from===sq||this.lastMove.to===sq))b.classList.add('cs-last');
       if(p?.type==='k'&&p.color===this.game.turn()&&this.game.isCheck())b.classList.add('cs-check');
       if(fi===0)el(b,'span','cs-rank',String(rank));if(ri===7)el(b,'span','cs-file-label',file);
       if(p){
         const glyph=el(b,'span','cs-piece '+(p.color==='w'?'cs-white':'cs-black'),pieces[p.type]);glyph.setAttribute('aria-hidden','true');
-        if(this.turnReady()&&p.color===this.game.turn()&&!Platform.isMobile){
+        if(!this.visionInspect&&this.turnReady()&&p.color===this.game.turn()&&!Platform.isMobile){
           b.classList.add('cs-draggable');
           b.addEventListener('pointerdown',e=>beginDrag(e,b,glyph,sq),{passive:false});
         }
       }
       if(this.legal.some(m=>m.to===sq))el(b,'span',p?'cs-capture':'cs-dot');
-      b.addEventListener('click',()=>{if(suppressClick){suppressClick=false;return}this.chooseSquare(sq)});
+      if(vision)this.renderVisionMarks(b,sq,vision);
     }));
+    if(vision)this.renderVisionArrows(board,axes,vision);
     if(this.hintUci){
-      const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');
-      svg.setAttribute('viewBox','0 0 8 8');svg.setAttribute('class','cs-hint-arrow');svg.setAttribute('aria-hidden','true');
-      const point=sq=>[files.indexOf(sq[0])+.5,ranks.indexOf(Number(sq[1]))+.5];
-      const [x1,y1]=point(this.hintUci.slice(0,2)),[x2,y2]=point(this.hintUci.slice(2,4));
-      const length=Math.hypot(x2-x1,y2-y1),dx=(x2-x1)/length,dy=(y2-y1)/length;
-      const baseX=x2-dx*.38,baseY=y2-dy*.38;
-      const line=doc.createElementNS(ns,'line');line.setAttribute('x1',x1);line.setAttribute('y1',y1);line.setAttribute('x2',baseX);line.setAttribute('y2',baseY);line.setAttribute('stroke-width','.19');line.setAttribute('stroke-linecap','round');svg.appendChild(line);
-      const head=doc.createElementNS(ns,'polygon');head.setAttribute('points',[[x2,y2],[baseX-dy*.23,baseY+dx*.23],[baseX+dy*.23,baseY-dx*.23]].map(p=>p.join(',')).join(' '));svg.appendChild(head);board.appendChild(svg);
+      boardArrow(boardSvg(board,'cs-hint-arrow'),axes,this.hintUci.slice(0,2),this.hintUci.slice(2,4),'hint');
     }
   }
   renderCoach(parent){
@@ -741,7 +1005,7 @@ class StudyView extends ItemView{
     if(p.due>Date.now())el(track,'p','cs-muted','Next review: '+new Date(p.due).toLocaleString());
     const spots=troubleSpots(this.events,this.rep.id,[this.line],this.rep.color);
     if(spots.length){
-      const weak=el(panel,'section','cs-panel');el(weak,'h3','','Trouble spots');
+      const weak=el(panel,'section','cs-panel');el(weak,'h3','','Trouble spot history');
       for(const spot of spots.slice(0,8)){
         const row=el(weak,'div','cs-trouble');const label=el(row,'div');
         el(label,'span','',moveLabel(spot.move.before)+(this.completed||this.mode==='review'?' '+spot.move.san:''));

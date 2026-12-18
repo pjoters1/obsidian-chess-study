@@ -1,11 +1,12 @@
 {
   "name": "obsidian-chess-study",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Offline Obsidian chess repertoire trainer",
   "main": "release/chess-study/main.js",
   "scripts": {
-    "test": "node tests/core.test.mjs && node tests/store.test.mjs && node tests/sound.test.mjs",
+    "test": "node tests/core.test.mjs && node tests/store.test.mjs && node tests/sound.test.mjs && node tests/vision.test.mjs",
     "build": "node build.mjs",
+    "dev": "node dev.mjs",
     "test:browser": "node tests/browser-test.mjs"
   },
   "keywords": [],

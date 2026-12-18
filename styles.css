@@ -188,3 +188,47 @@
 }
 @media(max-width:650px){.cs-comparison .cs-compare-copy{min-height:56px}}
 .is-mobile .cs-comparison .cs-compare-copy{min-height:56px;font-size:16px}
+
+.cs-vision{display:flex;flex-direction:column;gap:5px}
+.cs-vision-controls{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.cs-vision-controls .cs-field{flex:1 1 155px;max-width:235px}
+.cs-vision-checkbox{display:inline-flex;align-items:center;gap:6px;min-height:36px;cursor:pointer;font-size:var(--font-ui-small,13px)}
+.cs-vision-checkbox input{flex-shrink:0;margin:0}
+.is-mobile .cs-vision-checkbox{min-height:44px}
+.cs-vision-legend{display:flex;flex-wrap:wrap;gap:2px 12px;list-style:none;margin:0;padding:0}
+.cs-vision-legend li{display:flex;align-items:center;gap:5px}
+.cs-vision-legend li::before{content:'';width:.8em;height:.8em;border-radius:2px;background:var(--cs-vision-color)}
+.cs-vision-my{--cs-vision-color:#2a69dc}
+.cs-vision-opponent{--cs-vision-color:#da3b39}
+.cs-vision-contested{--cs-vision-color:#993bd4}
+.cs-square[class*="cs-vision-"]::before{content:'';position:absolute;inset:0;background:var(--cs-vision-color);opacity:.43;pointer-events:none}
+.cs-square[aria-pressed="true"]::after{content:'';position:absolute;inset:2px;border:2px solid #fff;box-shadow:0 0 0 1px #222;z-index:3;pointer-events:none}
+.cs-vision-inspector{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border:1px solid var(--background-modifier-border);border-radius:7px;background:var(--background-secondary);overflow-wrap:anywhere}
+.cs-vision-section{border-top:1px solid var(--background-modifier-border);font-size:var(--font-ui-small,13px)}
+.cs-vision-section summary{padding:5px 0;cursor:pointer;font-weight:550}
+.is-mobile .cs-vision-section summary{padding:10px 0}
+.cs-vision-legend .cs-vision-key::before{content:none}
+.cs-vision-legend .cs-vision-key{gap:4px}
+.cs-vision-mark{display:inline-flex;align-items:center;justify-content:center;min-width:1.2em;padding:0 .15em;border-radius:3px;background:var(--cs-mark-color);color:#fff;font-weight:700;line-height:1.15}
+.cs-vision-badges{position:absolute;z-index:3;inset:2px 2px auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:1px;pointer-events:none;font-size:clamp(7px,1.8cqw,12px);max-height:60%;overflow:hidden;opacity:.88}
+.cs-mark-attack,.cs-mark-newAttack{--cs-mark-color:#a62638}
+.cs-mark-defense,.cs-mark-newDefense{--cs-mark-color:#087566}
+.cs-mark-undefended{--cs-mark-color:#4c5964}
+.cs-mark-attackedUndefended{--cs-mark-color:#a34017}
+.cs-mark-unfavorable{--cs-mark-color:#825800}
+.cs-mark-absolutePin{--cs-mark-color:#642ca0}
+.cs-mark-relativePin{--cs-mark-color:#86509a}
+.cs-mark-fork{--cs-mark-color:#2554a6}
+.cs-mark-discovered{--cs-mark-color:#22673e}
+.cs-mark-skewer{--cs-mark-color:#91455e}
+.cs-mark-wControl{--cs-mark-color:#335e9a}
+.cs-mark-bControl{--cs-mark-color:#63483c}
+.cs-mark-contestChange{--cs-mark-color:#7438a1}
+.cs-mark-newExposure{--cs-mark-color:#a34017}
+.cs-vision-arrows{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+.cs-arrow-attack{color:#a62638;opacity:.83}
+.cs-arrow-defense{color:#087566;opacity:.70}
+.cs-vision-arrows line{stroke:currentColor}
+.cs-vision-arrows polygon{fill:currentColor}
+.cs-arrow-attack.cs-geometric line{stroke-dasharray:.12 .12}
+.cs-arrow-attack.cs-geometric{opacity:.62}

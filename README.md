@@ -1,12 +1,12 @@
-# Chess Study for Obsidian — v0.2.0
+# Chess Study for Obsidian — v0.3.0
 
 A personal, offline chess repertoire trainer for Obsidian on desktop and mobile. No API key, server, subscription or automatic connection to ChatGPT is required. The plugin copies a context-rich question to the clipboard; paste it into ChatGPT yourself.
 
 ## Install on Arch Linux / desktop
 
-1. Download and extract the release ZIP. It contains the folder `chess-study`. If upgrading from v0.1 or an earlier build of v0.2.0, close Obsidian (or disable Chess Study), then replace the existing plugin files with the new files. Keep the `Chess Trainer/` vault folder unchanged; it contains your repertoires, notes and progress.
+1. Download the six plugin assets from the GitHub release. If upgrading, close Obsidian or disable Chess Study before replacing the plugin files. Keep the `Chess Trainer/` vault folder, which holds your repertoires, notes, and progress.
 2. Open your Obsidian vault folder in your file manager. Show hidden folders (Ctrl+H in Dolphin).
-3. Copy the entire extracted `chess-study` folder into the vault's configuration folder, normally `.obsidian/plugins/`. The resulting structure must be:
+3. Put the downloaded files in `chess-study` under the vault's `.obsidian/plugins/` folder. A standard installation looks like this:
 
    ```text
    YOUR-VAULT/
@@ -15,10 +15,13 @@ A personal, offline chess repertoire trainer for Obsidian on desktop and mobile.
          chess-study/
            manifest.json
            main.js
+           main.js.LEGAL.txt
            styles.css
+           LICENSE-Stockfish.txt
+           LICENSE-chess.js.txt
    ```
 
-   If using a custom Obsidian configuration directory, substitute that directory. The additional license and README files should stay in the plugin folder.
+   If using a custom Obsidian configuration directory, substitute that directory.
 4. Restart Obsidian. Go to Settings → Community plugins. Turn off Restricted mode if necessary, then enable **Chess Study** in the installed plugin list.
 5. Open the command palette (Ctrl+P), select **Chess Study: Open Chess Study**, or click the book ribbon icon.
 
@@ -54,6 +57,16 @@ The app is tested in desktop Chromium and an emulated mobile Chromium viewport; 
 * The coach panel offers preset questions and a custom question. Copy your question, then paste it into ChatGPT. Use **Use previous decision** after making a move if you want its earlier position instead of the current position.
 * Optionally select **Analyze with Stockfish** before copying. The bundled single-threaded Stockfish 10 engine runs locally on demand and compares up to three candidates, including a separate forced search for the expected or attempted move if needed. Scores are from the side-to-move perspective and finite-depth estimates, not definitive conclusions. It is an older lightweight engine selected for cross-platform compatibility.
 
+## Board Vision
+
+- **Coverage** shows your repertoire side in blue, the opponent in red, and shared squares in purple in the combined layer. Each side-only layer includes its share of contested squares. Choose **Coverage off** to use other assistance on a plain board.
+- **Piece relationships** has separate toggles for attack arrows, defense arrows, undefended pieces, attacked and undefended pieces, and potentially unfavorable exchanges on defended pieces. Dashed attacks show geometric reach. Solid attacks show captures that pass the king-safety check for the attacking side. The exchange estimate uses piece values and up to three legal recaptures on the same square. More defenders can still leave a piece vulnerable to a cheaper attacker or a pinned recapture.
+- **Inspect squares** shows the pieces covering any square. Select an occupied square for that piece’s attacks, defenses, and exchange estimate. When arrows are enabled, inspection limits them to the selected square. Turn inspection off to resume moving pieces.
+- **Last move impact** shows control gained and lost by both sides, contested-square changes, new attacks and defenses, and pieces that became vulnerable to a favorable capture. It follows the most recent played move, including the opponent’s reply. In Review it follows the move that led to the displayed position.
+- **Tactical patterns** has separate indicators for absolute pins, relative pins, forks, discovered attacks from the last move, and king skewers that survive every legal reply. Forks are limited to pieces and kings. Exchange estimates and tactical patterns are local teaching aids. The calculation focuses on the current position and short exchanges.
+
+Board Vision starts off. If you leave assistance visible, each new practice decision counts as one hint. A hint breaks a trouble spot’s clean streak, and extra or focused practice leaves the review schedule alone. Review permits unrestricted assistance.
+
 ## Data and privacy
 
 The plugin writes normal Markdown files below your vault's `Chess Trainer/` folder:
@@ -76,7 +89,7 @@ npm run build
 
 The compiled plugin is created in `release/chess-study/`. Do not copy node_modules into your vault. On compatible Linux x86-64 hosts, `npm run test:browser` after building also runs the desktop/mobile Chromium interface tests using the bundled test-only Chromium dependency.
 
-Known limitations for this first release: no integrated AI/API, no remote opening database, no live engine opponent, no full branching-tree editor, no automatic PGN retrieval from ChessGM, no actual iOS device testing. Opening names come from your PGN tags. Engine performance varies by device.
+Development is focused on offline repertoire study. Integrating AI, remote opening databases, a live engine opponent, full branching-tree editing, and automatic ChessGM imports are outside the current scope. Opening names come from your PGN tags, and engine performance varies by device. See the [roadmap](ROADMAP.md) for Board Vision limitations and follow-up.
 
 ## Third-party components
 

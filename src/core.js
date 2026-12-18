@@ -18,6 +18,12 @@ export function boardAt(line,n=line.moves.length){
   for(const m of line.moves.slice(0,n))play(game,m.uci);
   return game;
 }
+export const boardFiles='abcdefgh';
+export function boardAxes(color){
+  const files=[...boardFiles],ranks=[8,7,6,5,4,3,2,1];
+  if(color==='b'){files.reverse();ranks.reverse();}
+  return {files,ranks};
+}
 export function formatMoves(moves,fen=START){
   const f=fen.split(' ');let side=f[1],num=Number(f[5])||1;
   return moves.map((m,i)=>{

@@ -2,9 +2,16 @@
 
 ## Unreleased
 
-- Added a manually dispatched GitHub Actions workflow that tests, builds, and publishes versioned BRAT release assets. This workflow was added after the `0.2.0` tag.
-- Future GitHub releases include the generated `main.js.LEGAL.txt` alongside the dependency licenses.
-- Documented development, architecture, testing, and release procedures. See the [roadmap](ROADMAP.md) for planned features.
+## 0.3.0
+
+- Added offline Board Vision with live square coverage, square and piece inspection, attack and defense arrows, vulnerability markers, and short exchange estimates.
+- Added Last move impact for learner moves, automatic opponent replies, and Review navigation. It shows how the move changed control, contested squares, attacks, defenses, and piece exposure.
+- Added indicators for absolute and relative pins, forks, discovered attacks, and king skewers.
+- Board Vision starts off and counts once per assisted practice decision, including when left on. Extra and focused practice preserve the review schedule, and Review is unrestricted.
+- Fixed duplicate misses from repeated activation of a rejected promotion choice. The drill score and trouble spot history have separate labels.
+- Added `npm run dev` to build and install Chess Study in an explicitly selected local Obsidian test vault.
+- Added a manually dispatched release workflow that tests and builds versioned BRAT assets, including the generated `main.js.LEGAL.txt` and dependency licenses.
+- Documented development, testing, and release procedures. See the [roadmap](ROADMAP.md) for known limitations.
 
 ## 0.2.0 · 2026-12-18
 
