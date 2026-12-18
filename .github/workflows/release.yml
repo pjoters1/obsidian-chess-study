@@ -1,0 +1,52 @@
+name: Build and publish release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build plugin
+        run: npm run build
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./manifest.json').version")
+          DIST=release/chess-study
+
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Version $VERSION already exists."
+            exit 0
+          fi
+
+          gh release create "$VERSION" \
+            "$DIST/main.js" \
+            "$DIST/manifest.json" \
+            "$DIST/styles.css" \
+            "$DIST/LICENSE-Stockfish.txt" \
+            "$DIST/LICENSE-chess.js.txt" \
+            --target "$GITHUB_SHA" \
+            --title "Chess Study v$VERSION" \
+            --generate-notes
