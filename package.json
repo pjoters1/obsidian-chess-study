@@ -1,0 +1,25 @@
+{
+  "name": "obsidian-chess-study",
+  "version": "0.2.0",
+  "description": "Offline Obsidian chess repertoire trainer",
+  "main": "release/chess-study/main.js",
+  "scripts": {
+    "test": "node tests/core.test.mjs && node tests/store.test.mjs && node tests/sound.test.mjs",
+    "build": "node build.mjs",
+    "test:browser": "node tests/browser-test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "stockfish.js": "^10.0.2"
+  },
+  "devDependencies": {
+    "@sparticuz/chromium": "^158.0.1",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1"
+  },
+  "private": true
+}

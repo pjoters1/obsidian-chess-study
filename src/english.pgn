@@ -1,0 +1,499 @@
+[Event "English repertoire - 01. Reversed Sicilian: ...Bd6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Bd6 3.e3 Nf6 4.d4 c6 5.Nf3 exd4 6.Nxd4 Be5 7.Nf3 Bxc3+ 8.bxc3 d6 9.Rb1 O-O 10.Qc2 Nbd7 11.Be2 *
+
+[Event "English repertoire - 02. Reversed Closed Sicilian: ...Bg4"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nc6 3.g3 Bc5 4.Nf3 d6 5.e3 Bg4 6.Bg2 Nf6 7.d3 *
+
+[Event "English repertoire - 03. Reversed Closed Sicilian: ...Bb6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nc6 3.g3 Nf6 4.Bg2 Bc5 5.e3 O-O 6.Nge2 Bb6 7.d4 *
+
+[Event "English repertoire - 04. Reversed Closed Sicilian: ...d6 after Nge2"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nc6 3.g3 Nf6 4.Bg2 Bc5 5.e3 O-O 6.Nge2 d6 7.d4 *
+
+[Event "English repertoire - 05. Reversed Closed Sicilian: early ...Bc5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nc6 3.g3 g6 4.Bg2 Bc5 5.e3 Nf6 6.Nf3 d5 7.d4 *
+
+[Event "English repertoire - 06. Taimanov: ...Nf6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nc6 3.g3 g6 4.Bg2 Bg7 5.e4 Nf6 6.Nf3 d6 7.d3 *
+
+[Event "English repertoire - 07. Taimanov: ...Nge7"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nc6 3.g3 g6 4.Bg2 Bg7 5.e4 Nge7 6.d3 O-O 7.Be3 *
+
+[Event "English repertoire - 08. Taimanov: ...d6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nc6 3.g3 g6 4.Bg2 Bg7 5.e4 d6 6.Nge2 Nge7 7.d3 *
+
+[Event "English repertoire - 09. Reversed Closed Sicilian: ...Nf6 and ...Bc5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nc6 3.g3 g6 4.Bg2 Nf6 5.Nf3 Bc5 6.O-O O-O 7.d3 *
+
+[Event "English repertoire - 10. Four Knights: ...Bb4 to ...Bc5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 Nc6 4.g3 Bb4 5.Bg2 Bc5 6.e3 d5 7.d4 *
+
+[Event "English repertoire - 11. Four Knights: ...Bxc3"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 Nc6 4.g3 Bb4 5.Bg2 Bxc3 6.bxc3 O-O 7.d4 *
+
+[Event "English repertoire - 12. Four Knights: ...Bb4 and ...e4"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 Nc6 4.g3 Bb4 5.Bg2 O-O 6.O-O e4 7.Ng5 *
+
+[Event "English repertoire - 13. Four Knights: ...Bb4 and ...d6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 Nc6 4.g3 Bb4 5.Bg2 d6 6.O-O O-O 7.d3 *
+
+[Event "English repertoire - 14. Four Knights: ...Bc5 and castling"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 Nc6 4.g3 Bc5 5.e3 O-O 6.d4 exd4 7.exd4 Re8+ 8.Be3 *
+
+[Event "English repertoire - 15. Four Knights: ...Bc5, ...d6 and ...Nd3+"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 Nc6 4.g3 Bc5 5.e3 d6 6.d4 exd4 7.Nxd4 Ne5 8.Bg2 c6 9.Qb3 Nd3+ 10.Ke2 Ne5 11.Rd1 *
+
+[Event "English repertoire - 16. Four Knights: punish ...e4 and ...Nb8"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 Nc6 4.g3 Bc5 5.e3 e4 6.Ng5 d5 7.cxd5 Nb8 8.Qb3 *
+
+[Event "English repertoire - 17. Four Knights: ...d5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 Nc6 4.g3 d5 5.cxd5 Nxd5 6.d3 Nxc3 7.bxc3 Bc5 8.e4 O-O 9.Bg2 a6 10.O-O *
+
+[Event "English repertoire - 18. Two Knights: ...d6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 d6 4.e4 Nc6 5.d3 a6 6.Be3 Be7 7.Be2 *
+
+[Event "English repertoire - 19. Two Knights: ...e4"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e5 2.Nc3 Nf6 3.Nf3 e4 4.Ng5 d5 5.cxd5 Bf5 6.d3 Bg6 7.Ngxe4 Nxd5 8.Qb3 Nxc3 9.bxc3 b6 10.g3 Be7 11.Bg2 *
+
+[Event "English repertoire - 20. Symmetrical: ...e5 and ...h6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c5 2.Nc3 Nc6 3.g3 e5 4.Bg2 Nf6 5.Nf3 h6 6.O-O d6 7.d3 *
+
+[Event "English repertoire - 21. Symmetrical: ...e6 and ...Bd6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c5 2.Nc3 Nc6 3.g3 e6 4.Bg2 Nf6 5.e4 Bd6 6.d3 O-O 7.Nf3 *
+
+[Event "English repertoire - 22. Duchamp: symmetrical development"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c5 2.Nc3 Nc6 3.g3 g6 4.Bg2 Bg7 5.Nf3 Nf6 6.O-O O-O 7.d3 *
+
+[Event "English repertoire - 23. Three Knights Fianchetto: ...d6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c5 2.Nc3 Nc6 3.g3 g6 4.Bg2 Bg7 5.Nf3 d6 6.O-O Nf6 7.e4 *
+
+[Event "English repertoire - 24. Botvinnik reversed: ...e5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c5 2.Nc3 Nc6 3.g3 g6 4.Bg2 Bg7 5.Nf3 e5 6.O-O Nge7 7.e4 *
+
+[Event "English repertoire - 25. Symmetrical: early ...Nf6 and ...d6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c5 2.Nc3 Nc6 3.g3 g6 4.Bg2 Nf6 5.Nf3 d6 6.d4 Nxd4 7.Nxd4 *
+
+[Event "English repertoire - 26. Two Knights Fianchetto: early ...e5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c5 2.Nc3 Nc6 3.g3 g6 4.Bg2 e5 5.Nf3 Nf6 6.O-O d6 7.d3 *
+
+[Event "English repertoire - 27. Symmetrical Normal: ...e5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c5 2.Nc3 e5 3.Nf3 Nc6 4.e3 Nf6 5.d4 cxd4 6.exd4 exd4 7.Nxd4 d5 8.cxd5 Nxd5 9.Bb5 *
+
+[Event "English repertoire - 28. Queen's Knight: ...Nc6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 Nc6 3.d4 e5 4.e3 d6 5.Nf3 e4 6.Nd2 Bf5 7.Qc2 Be7 8.Be2 *
+
+[Event "English repertoire - 29. Caro-Kann: Panov Attack transposition"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 c5 3.e3 Nc6 4.d4 cxd4 5.exd4 d5 6.Nf3 e6 7.c5 Be7 8.a3 Ne4 9.Be3 *
+
+[Event "English repertoire - 30. Anglo-Grunfeld: ...Bf5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 d5 3.cxd5 Nxd5 4.Nf3 Bf5 5.Qb3 Nxc3 6.dxc3 Be4 7.Ng5 Bd5 8.Qd1 f5 9.e4 fxe4 10.c4 *
+
+[Event "English repertoire - 31. Anglo-Grunfeld: early ...Nxc3"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 d5 3.cxd5 Nxd5 4.Nf3 Nxc3 5.bxc3 Nc6 6.e4 e5 7.Rb1 Bc5 8.Bb2 Be6 9.d4 exd4 10.Qc2 Bg4 11.Nxd4 *
+
+[Event "English repertoire - 32. Anglo-Grunfeld: ...c5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 d5 3.cxd5 Nxd5 4.Nf3 c5 5.e4 Nxc3 6.bxc3 Nc6 7.d4 cxd4 8.cxd4 e6 9.Be2 *
+
+[Event "English repertoire - 33. Anglo-Grunfeld: ...Nf4"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 d5 3.cxd5 Nxd5 4.Nf3 g6 5.e4 Nf4 6.d4 Nh5 7.Be3 *
+
+[Event "English repertoire - 34. Anglo-Grunfeld: ...g6 and ...Nxc3"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 d5 3.cxd5 Nxd5 4.Nf3 g6 5.e4 Nxc3 6.bxc3 Bg7 7.Rb1 e5 8.d4 exd4 9.cxd4 h6 10.Bb5+ *
+
+[Event "English repertoire - 35. Anglo-Grunfeld: ...c6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 d5 3.cxd5 c6 4.e4 cxd5 5.e5 Ne4 6.Nf3 Bf5 7.Qb3 e6 8.Nd4 Bc5 9.Nxf5 exf5 10.Qxb7 *
+
+[Event "English repertoire - 36. Anglo-Grunfeld: ...e6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 d5 3.cxd5 e6 4.dxe6 Bxe6 5.Nf3 c5 6.e4 Nc6 7.Ng5 Bg4 8.f3 Bc8 9.Bc4 *
+
+[Event "English repertoire - 37. Mikenas-Carls: ...Nc6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 e6 3.e4 Nc6 4.d4 d5 5.e5 Ne4 6.Nf3 Bb4 7.Qc2 h6 8.a3 Bxc3+ 9.bxc3 Ng5 10.Nd2 O-O 11.h4 *
+
+[Event "English repertoire - 38. Flohr-Mikenas-Carls: Nei Gambit, ...Nc6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 e6 3.e4 c5 4.e5 Ng8 5.Nf3 Nc6 6.d4 cxd4 7.Nxd4 Nxe5 8.Ndb5 a6 9.Nd6+ Bxd6 10.Qxd6 f6 11.Be3 *
+
+[Event "English repertoire - 39. Flohr-Mikenas-Carls: Nei Gambit, ...d6"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 e6 3.e4 c5 4.e5 Ng8 5.Nf3 d6 6.d3 Nc6 7.Bg5 *
+
+[Event "English repertoire - 40. Mikenas-Carls: ...d5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 Nf6 2.Nc3 e6 3.e4 d5 4.cxd5 exd5 5.e5 Ne4 6.d3 Nxc3 7.bxc3 Bf5 8.Nf3 Nc6 9.d4 Be7 10.Be3 *
+
+[Event "English repertoire - 41. Slav Indian: Kudischewitsch Gambit"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c6 2.Nf3 Nf6 3.d4 b5 4.cxb5 cxb5 5.a3 a6 6.Nc3 d5 7.Bf4 *
+
+[Event "English repertoire - 42. Slav Quiet: Schallopp Defence"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c6 2.Nf3 d5 3.e3 Bf5 4.d4 Nf6 5.Qb3 Qb6 6.Nc3 e6 7.Bd2 Bd6 8.c5 *
+
+[Event "English repertoire - 43. Anglo-Slav Gurevich: ...Bf5"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c6 2.Nf3 d5 3.e3 Nf6 4.Nc3 Bf5 5.cxd5 cxd5 6.Qb3 Nc6 7.Qxb7 Rc8 8.Qb3 e5 9.d4 e4 10.Ne5 Bd6 11.Nxc6 *
+
+[Event "English repertoire - 44. Anglo-Slav: ...Nbd7"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c6 2.Nf3 d5 3.e3 Nf6 4.Nc3 Nbd7 5.cxd5 Nxd5 6.e4 Nxc3 7.bxc3 Nc5 8.Qc2 Bg4 9.d4 Bxf3 10.gxf3 Ne6 11.Rb1 *
+
+[Event "English repertoire - 45. Anglo-Slav: ...dxc4"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c6 2.Nf3 d5 3.e3 Nf6 4.Nc3 dxc4 5.Bxc4 b5 6.Be2 b4 7.Nb1 Bf5 8.a3 e6 9.d3 bxa3 10.O-O *
+
+[Event "English repertoire - 46. Anglo-Slav: Gurevich System"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 c6 2.Nf3 d5 3.e3 Nf6 4.Nc3 e6 5.b3 Bd6 6.d4 O-O 7.Bb2 *
+
+[Event "English repertoire - 47. Anglo-Scandinavian: Schulz Gambit"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 d5 2.cxd5 Nf6 3.e4 c6 4.d3 cxd5 5.e5 Ng4 6.d4 Bf5 7.Nc3 Nc6 8.Nf3 Rc8 9.Qb3 *
+
+[Event "English repertoire - 48. Anglo-Scandinavian: Malvinas Variation"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 d5 2.cxd5 Qxd5 3.Nc3 Qa5 4.Nf3 e5 5.e4 Nc6 6.Qb3 Qb6 7.Bb5 *
+
+[Event "English repertoire - 49. Anglo-Scandinavian: Lohn Gambit"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 d5 2.cxd5 e6 3.dxe6 Bxe6 4.Nf3 Nc6 5.Nc3 Bc5 6.e3 Nf6 7.d4 Bb6 8.a3 O-O 9.b4 a5 10.b5 Ne7 11.Bb2 *
+
+[Event "English repertoire - 50. Queen's Gambit Declined: Chigorin Defence"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Repertoire"]
+[Black "Opponent"]
+[Result "*"]
+
+1.c4 e6 2.Nc3 d5 3.d4 Nf6 4.Nf3 Nc6 5.e3 Bb4 6.a3 Bxc3+ 7.bxc3 Ne4 8.Bb2 *

@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {ChessSound} from '../src/sound.js';
+const sound=new ChessSound({localStorage:{getItem:()=>null,setItem:()=>{}}});
+const kinds=[];sound.play=k=>kinds.push(k);
+const game=(check,mate)=>({isCheck:()=>check,isCheckmate:()=>mate});
+sound.move({},game(false,false));
+sound.move({captured:'p'},game(false,false));
+sound.move({captured:'p'},game(true,false));
+sound.move({},game(true,true));
+assert.deepEqual(kinds,['move','capture','check','mate']);
+assert.equal(sound.toggle(),false);
+assert.equal(sound.toggle(),true);
+console.log('Sound event routing passed; mute toggles independently.');

@@ -1,0 +1,11 @@
+import Plugin from '../src/main.js';
+import {TestVault,Platform} from './obsidian-stub.js';
+import {analyzePosition} from '../src/engine.js';
+globalThis.notices=[];
+globalThis.copied='';
+Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>{globalThis.copied=s}}});
+const app={vault:new TestVault(),workspace:{}};
+const plugin=new Plugin(app);await plugin.onload();
+const v=app.factory({app});globalThis.view=v;globalThis.vault=app.vault;
+Platform.isMobile=innerWidth<600;
+await v.onOpen();globalThis.engineTest=analyzePosition;globalThis.ready=true;

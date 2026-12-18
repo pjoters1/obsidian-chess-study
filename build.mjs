@@ -1,0 +1,10 @@
+import {build} from 'esbuild';
+import fs from 'node:fs';
+import path from 'node:path';
+const dest='release/chess-study';
+fs.mkdirSync(dest,{recursive:true});
+fs.copyFileSync('node_modules/stockfish.js/stockfish.js','src/engine-worker.txt');
+await build({entryPoints:['src/main.js'],bundle:true,platform:'browser',format:'cjs',target:'es2019',external:['obsidian'],loader:{'.pgn':'text','.txt':'text'},outfile:path.join(dest,'main.js'),logLevel:'info',legalComments:'linked'});
+for(const f of ['manifest.json','styles.css'])fs.copyFileSync(f,path.join(dest,f));
+fs.copyFileSync('node_modules/chess.js/LICENSE',path.join(dest,'LICENSE-chess.js.txt'));
+fs.copyFileSync('node_modules/stockfish.js/Copying.txt',path.join(dest,'LICENSE-Stockfish.txt'));
