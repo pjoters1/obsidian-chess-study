@@ -43,6 +43,7 @@ jobs:
 
           gh release create "$VERSION" \
             "$DIST/main.js" \
+            "$DIST/main.js.LEGAL.txt" \
             "$DIST/manifest.json" \
             "$DIST/styles.css" \
             "$DIST/LICENSE-Stockfish.txt" \

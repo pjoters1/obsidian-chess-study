@@ -1,0 +1,8 @@
+# Installed dependencies and generated build output
+/node_modules/
+/release/
+/src/engine-worker.txt
+
+# Data from a local Obsidian test vault opened in the repository
+/.obsidian/
+/Chess Trainer/
