@@ -21,6 +21,12 @@ async function init(page){
  await page.addScriptTag({type:'module',content:script});
  await page.waitForFunction(()=>globalThis.ready);
 }
+async function seedDue(target,line){
+ await target.evaluate(async line=>{
+  await view.store.append({rep:view.rep.id,line,at:Date.now()-2*86400000,kind:'scheduled',attempts:1,correct:1,hints:0,perfect:true,fixture:true});
+  await view.reload(false);
+ },line);
+}
 await init(page);
 await page.getByRole('button',{name:'Import your first repertoire'}).click();
 await page.getByRole('button',{name:'Use my 50 English Opening lines'}).click();
@@ -41,6 +47,7 @@ assert.equal(await page.getByLabel('Variation',{exact:true}).locator('option').c
 await page.getByLabel('Drill group',{exact:true}).selectOption('');
 
 await page.getByLabel('Variation',{exact:true}).selectOption({label:await page.getByLabel('Variation',{exact:true}).locator('option').nth(1).textContent()});
+await seedDue(page,await page.getByLabel('Variation',{exact:true}).inputValue());
 await page.getByRole('button',{name:'Start drill',exact:true}).click();
 await page.waitForFunction(()=>view.cursor===0&&view.game!==null);
 assert.equal(await page.evaluate(()=>view.sound.enabled),true);
@@ -97,12 +104,12 @@ while(!await page.evaluate(()=>view.completed)){
  await page.locator('[data-square="'+expected.slice(2,4)+'"]').click();
  if(++steps>25)throw Error('drill did not complete');
 }
-await page.waitForFunction(()=>!view.savePending&&view.events.length===1);
-assert.equal(await page.evaluate(()=>view.events[0].perfect),false);
+await page.waitForFunction(()=>!view.savePending&&view.events.length===2);
+assert.equal(await page.evaluate(()=>view.events[1].perfect),false);
 assert.equal(await page.evaluate(()=>vault.getMarkdownFiles().length),5);
-assert.equal(await page.evaluate(()=>view.events[0].attempts),1);
-assert.equal(await page.evaluate(()=>view.events[0].kind),'scheduled');
-assert.equal(await page.evaluate(()=>view.events[0].moveAttempts>1),true);
+assert.equal(await page.evaluate(()=>view.events[1].attempts),1);
+assert.equal(await page.evaluate(()=>view.events[1].kind),'scheduled');
+assert.equal(await page.evaluate(()=>view.events[1].moveAttempts>1),true);
 const firstLine=await page.evaluate(()=>view.line.id);
 await page.getByRole('button',{name:'Replay variation',exact:true}).click();
 assert.equal(await page.evaluate(()=>view.line.id),firstLine);
@@ -118,13 +125,13 @@ while(!await page.evaluate(()=>view.completed)){
  await page.locator('[data-square="'+expected.slice(2,4)+'"]').click();
  if(++replaySteps>25)throw Error('replay did not complete');
 }
-await page.waitForFunction(()=>!view.savePending&&view.events.length===2);
-assert.equal(await page.evaluate(()=>view.events[1].attempts),1);
-assert.equal(await page.evaluate(()=>view.events[1].kind),'extra');
-assert.equal(await page.evaluate(()=>view.events[1].perfect),true);
+await page.waitForFunction(()=>!view.savePending&&view.events.length===3);
+assert.equal(await page.evaluate(()=>view.events[2].attempts),1);
+assert.equal(await page.evaluate(()=>view.events[2].kind),'extra');
+assert.equal(await page.evaluate(()=>view.events[2].perfect),true);
 assert((await page.locator('.cs-feedback').textContent()).includes('SRS unchanged'));
-assert((await page.locator('.cs-details').textContent()).includes('2 variation attempts'));
-assert((await page.locator('.cs-details').textContent()).includes('1 scheduled · 1 extra'));
+assert((await page.locator('.cs-details').textContent()).includes('3 variation attempts'));
+assert((await page.locator('.cs-details').textContent()).includes('2 scheduled · 1 extra'));
 
 await page.getByRole('button',{name:'Setup',exact:true}).click();
 await page.getByRole('button',{name:'Trouble spots',exact:true}).click();
@@ -133,9 +140,9 @@ await page.getByRole('button',{name:'Start trouble spot',exact:true}).click();
 assert.equal(await page.evaluate(()=>view.mode),'trouble');
 assert.equal(await page.evaluate(()=>view.expected().san),'c4');
 await page.locator('[data-square="c2"]').click();await page.locator('[data-square="c4"]').click();
-await page.waitForFunction(()=>view.completed&&!view.savePending&&view.events.length===3);
-assert.equal(await page.evaluate(()=>view.events[2].kind),'trouble');
-assert((await page.locator('.cs-details').textContent()).includes('2 variation attempts'));
+await page.waitForFunction(()=>view.completed&&!view.savePending&&view.events.length===4);
+assert.equal(await page.evaluate(()=>view.events[3].kind),'trouble');
+assert((await page.locator('.cs-details').textContent()).includes('3 variation attempts'));
 assert((await page.locator('.cs-details').textContent()).includes('Recovered'));
 await page.getByRole('button',{name:'Next trouble spot',exact:true}).click();
 assert((await page.locator('.cs-feedback').textContent()).includes('recovered'));
@@ -191,8 +198,8 @@ const impactSummary=vision.locator('.cs-move-impact');
 const covered=async(square,category)=>assert(await visionSquare(square).evaluate((element,category)=>element.classList.contains('cs-vision-'+category),category));
 const playVisionMove=async(from,to)=>{await visionSquare(from).click();await visionSquare(to).click()};
 const savedEvents=async count=>{
- await vision.waitForFunction(count=>!view.savePending&&view.events.length===count,count);
- return vision.evaluate(()=>view.events);
+ await vision.waitForFunction(count=>!view.savePending&&view.events.filter(e=>!e.fixture).length===count,count);
+ return vision.evaluate(()=>view.events.filter(e=>!e.fixture));
 };
 await visionButton('Import your first repertoire').click();
 await vision.getByLabel('Repertoire name',{exact:true}).fill('Board Vision test');
@@ -202,6 +209,8 @@ await vision.waitForFunction(()=>view.rep?.lines.length===2);
 const visionRep=await vision.evaluate(()=>view.rep);
 const visionLine=visionRep.lines.find(line=>line.moves[2].san==='Nf3');
 await vision.getByLabel('Variation',{exact:true}).selectOption(visionLine.id);
+await seedDue(vision,visionLine.id);
+const priorVisionEvents=await vision.evaluate(()=>view.events);
 await visionButton('Start drill').click();
 assert.equal(await visionToggle.isChecked(),false);
 assert.equal(await vision.locator('.cs-square[class*="cs-vision-"]').count(),0);
@@ -256,11 +265,11 @@ assert.equal(visionReview.correctMoves,2);
 assert.equal(visionReview.hints,2);
 assert.deepEqual(visionReview.decisions.filter(d=>d.hint).map(d=>[d.expected,d.reason]),[['e4','board vision'],['Nf3','board vision']]);
 const schedule=events=>{
- const {due,streak,reviews}=progressFor(events,visionRep.id,visionLine.id);
- return {due,streak,reviews};
+ const {due,stage,reviews}=progressFor([...priorVisionEvents,...events],visionRep.id,visionLine.id);
+ return {due,stage,reviews};
 };
 const scheduled=schedule([visionReview]);
-assert.deepEqual(scheduled,{due:visionReview.at+600000,streak:0,reviews:1});
+assert.deepEqual(scheduled,{due:visionReview.at+8*3600000,stage:1,reviews:2});
 
 await visionButton('Replay variation').click();
 assert.equal(await vision.evaluate(()=>view.hints),1);
@@ -312,6 +321,22 @@ await visionButton('Setup').click();
 await visionButton('Review').click();
 await vision.getByLabel('Variation',{exact:true}).selectOption(visionLine.id);
 await visionButton('Start review').click();
+const reviewAuto=vision.getByRole('checkbox',{name:'Automatically play opponent moves',exact:true});
+assert(await reviewAuto.isChecked());
+await playVisionMove('e2','e4');
+await vision.waitForFunction(()=>view.cursor===2&&!view.busy);
+await visionButton('First move').click();
+await vision.evaluate(()=>{
+ document.querySelector('[data-square="e2"]').click();
+ document.querySelector('[data-square="e4"]').click();
+ document.querySelector('[aria-label="First move"]').click();
+});
+await vision.waitForTimeout(500);
+assert.equal(await vision.evaluate(()=>view.cursor),0);
+await reviewAuto.uncheck();
+await playVisionMove('e2','e4');
+assert.equal(await vision.evaluate(()=>view.busy),false);
+await visionButton('First move').click();
 await layer.selectOption('combined');
 await inspect.check();
 await visionSquare('a3').click();
@@ -331,7 +356,15 @@ await visionButton('Previous move').click();
 assert.match(await impactSummary.textContent(),/^Black e5 · Move impact/);
 await visionButton('First move').click();
 assert.equal(await impactSummary.textContent(),'Play or review a move to see its impact.');
-assert.deepEqual(await vision.evaluate(()=>[view.hints,view.decisions.length,view.events.length]),[0,0,5]);
+assert.deepEqual(await vision.evaluate(()=>[view.hints,view.decisions.length,view.events.filter(e=>!e.fixture).length]),[0,0,5]);
+await visionToggle.uncheck();
+await visionButton('Compare variations').click();
+await visionButton('Practice A divergence').click();
+assert.deepEqual(await vision.evaluate(()=>[view.mode,view.cursor]),['confusable',2]);
+await playVisionMove('g1','f3');
+const afterDivergence=await savedEvents(6);
+assert.equal(afterDivergence.at(-1).kind,'confusable');
+assert.deepEqual(schedule(afterDivergence),scheduled);
 
 async function importCustom(target,name,color,fen,moves){
  await target.getByRole('button',{name:'Import your first repertoire'}).click();
@@ -342,10 +375,59 @@ async function importCustom(target,name,color,fen,moves){
  await target.waitForFunction(name=>view.rep?.name===name,name);
 }
 
+const learning=await browser.newPage({viewport:{width:750,height:940}});
+learning.on('pageerror',e=>errors.push(e.message));
+await init(learning);
+await importCustom(learning,'Lesson fixture','w','7k/8/8/8/8/8/4P3/K7 w - - 0 1','1. e4');
+const learnButton=name=>learning.getByRole('button',{name,exact:true});
+const learner=await learning.evaluate(()=>view.rep);
+await learning.getByLabel('Variation',{exact:true}).selectOption(learner.lines[0].id);
+assert.equal(await learning.evaluate(()=>view.events.length),0);
+await learnButton('Enroll variation').click();
+await learnButton('Pause learning').click();
+await learnButton('Resume learning').click();
+await learnButton('Lessons').click();
+await learning.getByLabel('New lessons',{exact:true}).fill('1');
+await learnButton('Start lessons').click();
+await learnButton('Practice lesson').click();
+await learnButton('Hint').click();
+const playLesson=async()=>{
+ await learning.locator('[data-square="e2"]').click();
+ await learning.locator('[data-square="e4"]').click();
+};
+await playLesson();
+await learnButton('Retry lesson').click();
+await learnButton('Practice lesson').click();
+await playLesson();
+await learning.waitForFunction(()=>view.completed&&!view.savePending&&view.events.length===5);
+const lessonEvents=await learning.evaluate(()=>view.events);
+assert.deepEqual(lessonEvents.slice(-2).map(e=>[e.kind,e.hints,e.perfect]),[['lesson',1,false],['lesson',0,true]]);
+assert.equal(progressFor(lessonEvents,learner.id,learner.lines[0].id).due,lessonEvents.at(-1).at+4*3600000);
+await learnButton('Dashboard').click();
+await learnButton('Apprentice (1)').click();
+await learning.locator('.cs-dashboard').getByRole('button',{name:learner.lines[0].title,exact:true}).click();
+assert.match(await learning.locator('.cs-dashboard').textContent(),/Apprentice I · Next review/);
+await learnButton('Close dashboard').click();
+await learnButton('Setup').click();
+await learnButton('Mixed practice').click();
+assert.equal(await learning.getByRole('checkbox',{name:'Hide variation names during training'}).isChecked(),true);
+await learnButton('Start mixed practice').click();
+assert.equal(await learning.locator('.cs-line-title').textContent(),'Variation practice');
+assert.equal(await learnButton('Copy question for ChatGPT').count(),0);
+await learnButton('Setup').click();
+assert.equal(await learning.getByLabel('Variation',{exact:true}).count(),0);
+await playLesson();
+await learning.waitForFunction(()=>view.completed&&!view.savePending&&view.events.length===6);
+const mixedEvent=await learning.evaluate(()=>view.events.at(-1));
+assert.equal(mixedEvent.kind,'mixed');
+assert.deepEqual(mixedEvent.compatibleLines,[learner.lines[0].id]);
+assert.equal(await learning.locator('.cs-line-title').textContent(),learner.lines[0].title);
+
 const patterns=await browser.newPage({viewport:{width:900,height:940}});
 patterns.on('pageerror',e=>errors.push(e.message));
 await init(patterns);
 await importCustom(patterns,'Pinned knight','w','k3r3/8/8/8/8/2p5/4N3/4K3 w - - 0 1','1. Kf1');
+await patterns.getByLabel('Practice',{exact:true}).selectOption('all');
 await patterns.getByRole('button',{name:'Start drill',exact:true}).click();
 await patterns.getByRole('checkbox',{name:'Board Vision',exact:true}).check();
 await patterns.getByLabel('Coverage layer',{exact:true}).selectOption('off');
@@ -364,9 +446,13 @@ assert.equal(await patterns.locator('[data-square="c3"] .cs-mark-attackedUndefen
 await patterns.getByRole('button',{name:'Flip',exact:true}).click();
 assert.equal(beforeFlip+Number(await rookArrow.getAttribute('x1')),8);
 await patterns.getByRole('checkbox',{name:'Inspect squares',exact:true}).check();
+await patterns.getByRole('checkbox',{name:'Only show selected piece relationships',exact:true}).check();
+assert.equal(await rookArrow.count(),0);
 await patterns.locator('[data-square="e2"]').click();
+assert.equal(await rookArrow.count(),1);
 assert.match(await patterns.locator('.cs-vision-inspector').textContent(),/Attacks · pawn c3 \(geometric\).*Absolute pins · rook e8 → knight e2, king e1/);
 await patterns.getByRole('checkbox',{name:'Inspect squares',exact:true}).uncheck();
+await patterns.getByRole('checkbox',{name:'Only show selected piece relationships',exact:true}).uncheck();
 await patterns.getByRole('checkbox',{name:'Defense arrows',exact:true}).uncheck();
 assert.equal(await patterns.locator('.cs-arrow-defense').count(),0);
 assert.equal(await rookArrow.count(),1);
@@ -383,6 +469,7 @@ for(const scenario of [
  const from=target.locator(`[data-square="${scenario.from}"]`);
  const to=target.locator(`[data-square="${scenario.to}"]`);
  const counters=()=>target.evaluate(()=>[view.attempts,view.correct,view.hints,view.decisions.filter(d=>d.correct===false).length]);
+ await target.getByLabel('Practice',{exact:true}).selectOption('all');
  await target.getByRole('button',{name:'Start drill',exact:true}).click();
  await target.waitForFunction(ply=>view.cursor===ply&&!view.busy,scenario.start);
  assert.deepEqual(await counters(),[0,0,0,0]);
@@ -400,13 +487,33 @@ for(const scenario of [
   assert.equal(await target.evaluate(()=>view.cursor),scenario.start);
  }
  await from.click();await to.click();
+ await target.evaluate(()=>{
+  const create=vault.create.bind(vault);
+  vault.create=async (...args)=>{
+   const file=await create(...args);
+   if(file.path.includes('/Progress/')){
+    vault.create=create;
+    throw Error('Write completed before acknowledgement was lost');
+   }
+   return file;
+  };
+ });
  await target.locator('.modal-test').getByRole('button',{name:/queen$/}).click();
+ await target.getByRole('button',{name:'Retry saving progress',exact:true}).click();
  await target.waitForFunction(()=>view.completed&&!view.savePending&&view.events.length===1);
  assert.deepEqual(await counters(),[4,1,1,3]);
  const {event,rep}=await target.evaluate(()=>({event:view.events[0],rep:view.rep}));
  assert.equal(event.moveAttempts-event.correctMoves,3);
+ assert.equal(event.failedDecisions,1);
  assert.equal(event.attempts,1);
  assert.equal(troubleSpots([event],rep.id,rep.lines,rep.color)[0].misses,3);
+ if(scenario.color==='b'){
+  await target.getByRole('button',{name:'Setup',exact:true}).click();
+  await target.getByRole('button',{name:'Review',exact:true}).click();
+  await target.getByRole('button',{name:'Start review',exact:true}).click();
+  await target.waitForFunction(()=>view.cursor===1&&!view.busy);
+  assert.deepEqual(await target.evaluate(()=>[view.attempts,view.hints,view.events.length]),[0,0,1]);
+ }
 }
 
 const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
@@ -415,10 +522,12 @@ await phone.getByRole('button',{name:'Import your first repertoire'}).click();
 await phone.getByRole('button',{name:'Use my 50 English Opening lines'}).click();
 await phone.getByRole('button',{name:'Import repertoire',exact:true}).click();
 await phone.waitForFunction(()=>view.rep?.lines.length===50);
+await phone.getByLabel('Practice',{exact:true}).selectOption('all');
 await phone.getByRole('button',{name:'Start drill',exact:true}).click();
 await phone.getByRole('checkbox',{name:'Board Vision',exact:true}).tap();
 await phone.locator('summary').getByText('Piece relationships',{exact:true}).tap();
 await phone.getByRole('checkbox',{name:'Defense arrows',exact:true}).tap();
+assert((await phone.locator('.cs-arrow-defense').count())>8);
 await phone.getByRole('checkbox',{name:'Inspect squares',exact:true}).tap();
 await phone.locator('[data-square="c2"]').tap();await phone.locator('[data-square="c4"]').tap();
 assert.equal(await phone.evaluate(()=>view.cursor),0);

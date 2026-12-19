@@ -5,6 +5,7 @@ const EVENT_DIR=ROOT+'/Progress';
 const NOTE_DIR=ROOT+'/Notes';
 const GROUP_DIR=ROOT+'/Groups';
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+export const progressEvent=event=>({...event,id:event.id||uid()});
 export function encode(title,data){
   return '# '+String(title).replace(/[\r\n]/g,' ')+'\n\n```json\n'+JSON.stringify(data,null,2)+'\n```\n';
 }
@@ -19,6 +20,7 @@ function filename(name){
 export class Store{
   constructor(vault){
     this.vault=vault;
+    this.progressWrites=Promise.resolve();
     try{
       const k='chess-study-device-v1';this.device=localStorage.getItem(k);
       if(!this.device){this.device=uid();localStorage.setItem(k,this.device)}
@@ -105,21 +107,42 @@ export class Store{
     return {...entry,filePath:path};
   }
   async append(event){
-    await this.ensure(EVENT_DIR);
-    const month=new Date(event.at).toISOString().slice(0,7);
+    const [result]=await this.appendMany([event]);
+    return result;
+  }
+  appendMany(events){
+    const records=events.map(progressEvent);
+    const write=this.progressWrites.then(async()=>{
+      await this.ensure(EVENT_DIR);
+      const months=new Map();
+      for(const record of records){
+        const month=new Date(record.at).toISOString().slice(0,7);
+        if(!months.has(month))months.set(month,[]);
+        months.get(month).push(record);
+      }
+      for(const [month,batch] of months)await this.writeProgressMonth(month,batch);
+      return records;
+    });
+    this.progressWrites=write.catch(()=>{});
+    return write;
+  }
+  async writeProgressMonth(month,batch){
     const path=EVENT_DIR+'/Device-'+this.device+'-'+month+'.md';
-    const e={...event,id:uid()};
     const file=this.vault.getAbstractFileByPath(path);
     if(file){
       const update=text=>{
         const old=decode(text);
         if(!Array.isArray(old.events))throw new Error('Progress file is invalid; refusing to overwrite.');
-        return encode('Chess Study progress — '+this.device,{schema:1,device:this.device,events:[...old.events,e]});
+        const known=new Set(old.events.map(event=>event.id));
+        const fresh=batch.filter(event=>{
+          if(known.has(event.id))return false;
+          known.add(event.id);return true;
+        });
+        return fresh.length?encode('Chess Study progress — '+this.device,{schema:1,device:this.device,events:[...old.events,...fresh]}):text;
       };
       if(typeof this.vault.process==='function')await this.vault.process(file,update);
       else await this.vault.modify(file,update(await this.vault.read(file)));
-    }else await this.vault.create(path,encode('Chess Study progress — '+this.device,{schema:1,device:this.device,events:[e]}));
-    return e;
+    }else await this.vault.create(path,encode('Chess Study progress — '+this.device,{schema:1,device:this.device,events:[...new Map(batch.map(event=>[event.id,event])).values()]}));
   }
 }
 export function noteKey(note){return [note.rep,note.scope,note.target].join('|')}

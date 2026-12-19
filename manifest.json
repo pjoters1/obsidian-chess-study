@@ -1,7 +1,7 @@
 {
   "id": "chess-study",
   "name": "Chess Study",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minAppVersion": "1.5.0",
   "description": "Offline repertoire training, spaced repetition, and contextual questions for ChatGPT.",
   "author": "Personal project",

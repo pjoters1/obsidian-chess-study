@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.4.0
+
+- Replaced streak-based reviews with nine SRS stages, manual enrollment, lessons, pause and resume, and Burned reactivation. Added a read-only migration of legacy schedules with synchronization protection for simultaneous reviews.
+- Added a learning dashboard with upcoming reviews, mastery, repertoire and group progress, and variation history.
+- Added mixed practice with transpositions, optional hidden variation names, and focused practice at confusable divergences.
+- Added optional automatic opponent replies in Review. Position navigation cancels a pending reply.
+- Removed the Board Vision arrow cap, added selected-piece filtering, and distinguished checks and legal recaptures from geometric arrows.
+- Made progress-save retries idempotent and separated move misses, failed decisions, and hints.
+
 ## 0.3.0
 
 - Added offline Board Vision with live square coverage, square and piece inspection, attack and defense arrows, vulnerability markers, and short exchange estimates.

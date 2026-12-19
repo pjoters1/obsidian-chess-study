@@ -22,7 +22,7 @@ let line=parsed.lines[0];let events=[{id:'1',rep:'r',line:line.id,at:100,attempt
 assert.equal(progressFor(events,'r',line.id).due,100+DAY);
 events.push({id:'2',rep:'r',line:line.id,at:200,attempts:5,correct:4,hints:0,perfect:false});
 const legacy=progressFor(events,'r',line.id);
-assert.equal(legacy.streak,1);
+assert.equal(legacy.stage,2);
 assert.equal(legacy.reviews,1);assert.equal(legacy.extra,1);assert.equal(legacy.attempts,2);
 assert.equal(legacy.moveAttempts,15);assert.equal(legacy.correct,1);
 assert.equal(chooseLine([line],events,'r',null,201,true),null);
@@ -30,14 +30,14 @@ const t=100+DAY;
 const scheduled=[{id:'a',rep:'r',line:line.id,kind:'scheduled',startedAt:100,at:100,attempts:1,correct:1,moveAttempts:10,correctMoves:10,hints:0,perfect:true}];
 for(let i=0;i<5;i++)scheduled.push({id:'extra'+i,rep:'r',line:line.id,kind:'extra',at:200+i,attempts:1,correct:i%2,moveAttempts:10,correctMoves:9,hints:0,perfect:!!(i%2)});
 let ps=progressFor(scheduled,'r',line.id);
-assert.equal(ps.attempts,6);assert.equal(ps.reviews,1);assert.equal(ps.due,t);assert.equal(ps.streak,1);
+assert.equal(ps.attempts,6);assert.equal(ps.reviews,1);assert.equal(ps.due,t);assert.equal(ps.stage,2);
 scheduled.push({id:'extra-when-due',rep:'r',line:line.id,kind:'extra',at:t+100,attempts:1,correct:1,moveAttempts:10,correctMoves:10,hints:0,perfect:true});
 assert.equal(progressFor(scheduled,'r',line.id).due,t);
 scheduled.push({id:'b',rep:'r',line:line.id,kind:'scheduled',startedAt:t+200,at:t+500,attempts:1,correct:1,moveAttempts:10,correctMoves:10,hints:0,perfect:true});
 scheduled.push({id:'simultaneous',rep:'r',line:line.id,kind:'scheduled',startedAt:t+250,at:t+600,attempts:1,correct:1,moveAttempts:10,correctMoves:10,hints:0,perfect:true});
-ps=progressFor(scheduled,'r',line.id);assert.equal(ps.reviews,2);assert.equal(ps.due,t+500+3*DAY);assert.equal(ps.streak,2);assert.equal(ps.attempts,9);
+ps=progressFor(scheduled,'r',line.id);assert.equal(ps.reviews,2);assert.equal(ps.due,t+500+3*DAY);assert.equal(ps.stage,3);assert.equal(ps.attempts,9);
 scheduled.push({id:'failure',rep:'r',line:line.id,kind:'scheduled',startedAt:ps.due,at:ps.due+1,attempts:1,correct:0,moveAttempts:11,correctMoves:10,hints:1,perfect:false});
-assert.equal(progressFor(scheduled,'r',line.id).streak,0);assert.equal(progressFor(scheduled,'r',line.id).due,ps.due+1+600000);
+assert.equal(progressFor(scheduled,'r',line.id).stage,0);assert.equal(progressFor(scheduled,'r',line.id).due,ps.due+1+600000);
 console.log('SRS isolation passed: replay, due extra practice, simultaneous device reviews, failure scheduling, one attempt per variation.');
 
 const prompt=buildPrompt({rep:black,line:black.lines[0],fen:START,history:[],expected:'e4',attempted:'d4'},'Why?');

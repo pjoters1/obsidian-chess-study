@@ -48,9 +48,9 @@ function captureValue(move){
 
 // Players can stop the exchange. Follow at most three recaptures after
 // the initial capture, with legality and opened lines checked at each ply.
-function recaptureGain(move,remaining){
+function recaptureGain(move,remaining,replies){
   if(remaining===0)return 0;
-  const replies=capturesOn(new Chess(move.after),move.to);
+  replies??=capturesOn(new Chess(move.after),move.to);
   return Math.max(0,...replies.map(reply=>captureValue(reply)-recaptureGain(reply,remaining-1)));
 }
 
@@ -60,8 +60,11 @@ export function pieceRelationships(game,coverage=squareCoverage(game)){
     if(piece)pieces.set(piece.square,{piece,attacks:[],attackers:[],defenses:[],defenders:[],gain:0});
   }
   const attacksByPair=new Map();
+  const checked=game.isCheck()?game.turn():null;
   function addAttack(from,to,enPassant=false){
     const edge={from,to,legal:false,enPassant,gain:null};
+    const target=pieces.get(to).piece;
+    if(target.type==='k'&&target.color===checked)edge.check=true;
     pieces.get(from).attacks.push(edge);
     pieces.get(to).attackers.push(edge);
     attacksByPair.set(from+to,edge);
@@ -84,10 +87,15 @@ export function pieceRelationships(game,coverage=squareCoverage(game)){
       const to=enPassant?move.to[0]+move.from[1]:move.to;
       const edge=attacksByPair.get(move.from+to)||addAttack(move.from,to,enPassant);
       edge.legal=true;
-      const gain=captureValue(move)-recaptureGain(move,3);
+      const replies=capturesOn(new Chess(move.after),move.to);
+      const gain=captureValue(move)-recaptureGain(move,3,replies);
       edge.gain=Math.max(edge.gain??-Infinity,gain);
       const target=pieces.get(to);
       target.gain=Math.max(target.gain,gain);
+      const replySources=new Set(replies.map(reply=>reply.from));
+      for(const defense of target.defenders){
+        if(replySources.has(defense.from))defense.recapture=true;
+      }
     }
   }
   for(const entry of pieces.values()){

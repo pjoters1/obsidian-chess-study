@@ -60,7 +60,41 @@ assert.equal(upgraded.groups[rep.id][line],'English / Repertoire');
 assert.equal(noteKey(upgraded.notes[0]),noteKey(inherited));
 assert.equal(upgraded.notes[0].text,inherited.text);
 assert.deepEqual(upgraded.events.find(e=>e.id===legacy.id),legacy);
-const {due,streak,reviews,extra}=progressFor(upgraded.events,rep.id,line);
-assert.deepEqual({due,streak,reviews,extra},{due:reviewAt+DAY,streak:1,reviews:1,extra:1});
+const {due,stage,reviews,extra}=progressFor(upgraded.events,rep.id,line);
+assert.deepEqual({due,stage,reviews,extra},{due:reviewAt+DAY,stage:2,reviews:1,extra:1});
 assert.deepEqual(upgraded.warnings,[]);
 console.log('Existing vault fixtures load alongside a Board Vision event without changing their schedule.');
+
+const retryVault=new Vault(),retryStore=new Store(retryVault);
+const create=retryVault.create.bind(retryVault);
+let interrupted=true;
+retryVault.create=async (...params)=>{
+  const file=await create(...params);
+  if(interrupted){interrupted=false;throw Error('Write completed before acknowledgement was lost');}
+  return file;
+};
+const retryEvent={id:'stable-completion',rep:rep.id,line,at:reviewAt,kind:'extra',moveAttempts:2,correctMoves:1,hints:0};
+await assert.rejects(retryStore.append(retryEvent),/acknowledgement/);
+await retryStore.append(retryEvent);
+assert.deepEqual((await retryStore.load()).events,[retryEvent]);
+assert.equal(decode((await retryVault.read(retryVault.getMarkdownFiles()[0]))).events.length,1);
+console.log('Progress save retries preserve one completion after a lost acknowledgement.');
+
+const bulk=await existingStore.appendMany([
+  {rep:rep.id,line:'second',at:reviewAt,kind:'enroll',srsVersion:1},
+  {rep:rep.id,line:'third',at:reviewAt,kind:'enroll',srsVersion:1}
+]);
+const concurrentStore=new Store(existingVault);
+concurrentStore.device='second-device';
+const starting=progressFor(upgraded.events,rep.id,line);
+const scheduledStart=starting.due+DAY;
+const concurrentReviews=await Promise.all([existingStore,concurrentStore].map((writer,index)=>writer.append({
+  rep:rep.id,line,kind:'scheduled',at:scheduledStart+index,startedAt:scheduledStart,srsVersion:1,
+  reviewToken:starting.token,perfect:index===0,moveAttempts:2,correctMoves:index===0?2:1,hints:0
+})));
+const mergedRecords=(await concurrentStore.load()).events;
+assert(bulk.every(entry=>mergedRecords.some(event=>entry.id===event.id)));
+assert(concurrentReviews.every(entry=>mergedRecords.some(event=>entry.id===event.id)));
+assert.equal(progressFor(mergedRecords,rep.id,line).reviews,starting.reviews+1);
+assert.equal(progressFor(mergedRecords,rep.id,line).stage,3);
+console.log('Bulk enrollment and separate device logs merge into one scheduled outcome.');

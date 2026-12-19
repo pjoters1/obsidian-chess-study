@@ -7,7 +7,9 @@ Chess Study is a JavaScript Obsidian plugin. The manifest declares plugin ID `ch
 | Module | Responsibility |
 | --- | --- |
 | [`src/main.js`](../src/main.js) | Obsidian plugin lifecycle, view and modals, board input, drill and Review state, hints, and clipboard actions. |
-| [`src/core.js`](../src/core.js) | PGN parsing, legal move validation via chess.js, position and group indexing, SRS, trouble-spot aggregation, variation comparison, and prompt formatting. |
+| [`src/core.js`](../src/core.js) | PGN parsing, legal move validation via chess.js, position and group indexing, trouble-spot aggregation, variation comparison, and prompt formatting. |
+| [`src/srs.js`](../src/srs.js) | Stage scheduler, versioned legacy projection, enrollment replay, and dashboard counts. |
+| [`src/adaptive.js`](../src/adaptive.js) | Mixed continuation tracking and ranking of confusable decisions. |
 | [`src/vision.js`](../src/vision.js) | Square coverage, piece relationships, bounded legal exchange estimates, move deltas, and tactical patterns using chess.js. Coordinates are independent of display orientation. |
 | [`src/store.js`](../src/store.js) | Scans and writes plugin data using Obsidian's Vault API. Validates records and merges data when loading. |
 | [`src/engine.js`](../src/engine.js) | On-demand Stockfish 10 analysis in a local single-threaded Blob worker, using UCI. Searches up to three candidates and can search the expected or attempted move separately. Terminates the worker and revokes its URL after each analysis. |
@@ -24,16 +26,32 @@ The position key uses the first four FEN fields: piece placement, side to move, 
 
 ## Training and progress
 
-- A drill plays the opponent's reference moves automatically. Scheduled reviews and exact replays target one line. In extra training with all variations selected, a legal move can switch to another indexed line in the selected group.
+- A drill plays the opponent's reference moves automatically. Scheduled reviews and exact replays target one line. Mixed practice indexes each scoped line by position and ply. It samples distinct UCI replies, narrows continuations after each move, and adds compatible lines when their positions match by transposition. The visited-ply bound keeps repeated positions finite. Extra training retains its existing line-switch behavior.
 - A rejected legal move leaves the board at the decision. Three consecutive rejections reveal the expected move. A hint is recorded once per decision and reset when the move advances. Saved study notes, variation comparison, and visible Board Vision coverage use the same hint tracking. With coverage left on, the next practice decision records a hint when it appears.
-- Each completed variation contributes one attempt. Events also store move attempts, correct moves, hints, and decision records. Focused practice logs one decision as a `trouble` event and is excluded from variation totals and scheduling. Review mode navigates the reference moves without logging attempts.
+- Each completed variation contributes one attempt. Events also store move attempts, correct moves, hints, and decision records. Focused practice logs one decision as a `trouble` event and is excluded from variation totals and scheduling. Review mode navigates the reference moves without logging attempts. Its optional automatic reply captures the current board and cursor and is canceled when the user navigates. Mixed and divergence practice have their own event kinds.
 - Tap or drag submits one legal move to the learner attempt handler. A promotion request can be fulfilled once at its original decision, so repeated activation of a stale choice cannot submit another attempt. Automatic moves use the position-advance path directly.
-- SRS is derived from each line's events in chronological order, with event ID as the tie-breaker. Extra events leave SRS alone. Eligible scheduled and legacy events must have started and finished when due, using completion time for older events without a start time. This also prevents overlapping reviews on two devices from advancing the same due interval twice. Perfect reviews advance through 1, 3, 7, 14, 30, and 60 days. A miss or hint resets the streak and schedules a retry in 10 minutes.
 - Trouble spots aggregate completed decisions by position and expected move across transpositions. Two consecutive clean decisions recover a spot. A later miss or hint resets recovery. Both full variations and focused practice contribute decisions.
+
+## Scheduler migration and synchronization
+
+The vault format remains schema 1. Scheduler events carry `srsVersion: 1`. Existing files are read in place. For each variation, the projection replays pre-cutover scheduled events under the old intervals. Legacy extra and focused practice do not enroll a variation. The first versioned enrollment, scheduling, or lifecycle action is the cutover. Older records still remain in history.
+
+| Legacy streak | New stage |
+| --- | --- |
+| 0 after a scheduled review | Apprentice I |
+| 1 | Apprentice III |
+| 2 | Apprentice IV |
+| 3 | Guru I |
+| 4 | Guru II |
+| 5 or 6 | Master |
+
+The projection preserves the last eligible legacy due time. It is deterministic and idempotent when the same records are loaded in a different order. Enrollment creates a lesson. A clean lesson activates Apprentice I. Pause keeps the stage and due time, and resume restores eligibility against that due time. Reactivation sets a Burned variation to Apprentice I and schedules it four hours later.
+
+A lesson or due review captures the current scheduling token when it begins. The first eligible outcome in completion-time order consumes that token, using event IDs to break ties. Pause, resume, and reactivation also change the token. A concurrent or stale completion remains in the training history, but the scheduler applies only one outcome. A completion ID is assigned before the vault write and reused if saving is retried.
 
 ## Board Vision
 
-- Coverage and defense use geometric reach. The relationship graph also annotates attacks with legal captures under each side’s turn. En passant is included for the actual side to move. A live check can restrict that side’s captures. Undefended markers exclude kings, and attacked-and-undefended markers use geometric reach so even a pinned attacker can be visible.
+- Coverage and defense use geometric reach. The relationship graph also annotates attacks with legal captures under each side’s turn. En passant is included for the actual side to move. A live check can restrict that side’s captures. Actual checks have a separate arrow style. The graph annotates a geometric defense when that defender can legally recapture after at least one available capture. Undefended markers exclude kings, and attacked-and-undefended markers use geometric reach so even a pinned attacker can be visible.
 - Exchange estimates compare material gained from a legal capture and up to three legal recaptures on its destination. Either side may stop the exchange. This captures basic x-rays, pinned recaptures, king safety, and promotion values. A favorable estimate on a geometrically defended piece triggers the exchange marker. The estimate covers a short sequence on one square and omits other moves and long-term compensation.
 - Move impact tracks a surviving piece back to its original square, including both castling pieces and the promoting pawn. It compares the presence of control by color, new attack and defense relationships, and whether an opponent’s favorable exchange became available. Drill and focused practice supply actual move results. Review supplies the prior ply of the displayed position.
 - Absolute and relative pins use occupied squares along a slider’s ray. Forks require at least two plausible non-pawn targets, or a checked king and another plausible target. A discovered attack is a new line from a stationary slider opened by the last move. King skewer indicators require a direct check with a valuable piece behind the king and a follow-up capture available after each legal evasion. These are position patterns, with game outcomes outside their scope.

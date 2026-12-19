@@ -232,3 +232,15 @@
 .cs-vision-arrows polygon{fill:currentColor}
 .cs-arrow-attack.cs-geometric line{stroke-dasharray:.12 .12}
 .cs-arrow-attack.cs-geometric{opacity:.62}
+.cs-arrow-defense.cs-geometric{opacity:.47}
+.cs-arrow-defense.cs-geometric line{stroke-dasharray:.12 .12}
+.cs-arrow-check{color:#9b6200;opacity:1}
+.cs-vision-check{position:absolute;inset:auto 2px 2px auto;z-index:3;padding:0 3px;border-radius:3px;background:#825500;color:white;font-weight:700;line-height:1.15;pointer-events:none}
+.cs-dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px}
+.cs-dashboard-stat{display:grid;gap:3px;padding:8px;background:var(--background-primary);border-radius:6px}
+.cs-dashboard-stat strong{font-size:1.3em;font-variant-numeric:tabular-nums}
+.cs-dashboard-stat span{font-size:var(--font-ui-small,13px)}
+@container (max-width:520px){
+ .cs-header-actions{flex-wrap:wrap;max-width:62%}
+ .cs-stats{flex-wrap:wrap}
+}

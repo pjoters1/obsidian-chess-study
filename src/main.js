@@ -1,6 +1,8 @@
 import { Plugin,ItemView,Modal,Notice,Platform } from 'obsidian';
 import { Chess,uci,play,key,formatMoves,boardAt,boardAxes,boardFiles,makeRepertoire,positionIndex,progressFor,chooseLine,buildPrompt,QUESTIONS,automaticGroup,normalizeGroup,lineGroup,inGroup,groupOptions,groupAncestors,troubleSpots,compareLines,comparisonPrompt,moveLabel } from './core.js';
-import { Store,isChessData,noteKey } from './store.js';
+import { MixedPractice,confusablePairs,divergenceDecisions } from './adaptive.js';
+import { Store,isChessData,noteKey,progressEvent } from './store.js';
+import { SRS_VERSION,STAGES,BURNED,isDue,isLesson,learningOverview } from './srs.js';
 import { analyzePosition } from './engine.js';
 import { ChessSound } from './sound.js';
 import { squareCoverage,coverageCategory,pieceRelationships,moveImpact,tacticalRelationships } from './vision.js';
@@ -46,14 +48,14 @@ function boardArrow(svg,axes,from,to,kind,geometric=false){
   const [x1,y1]=point(from),[x2,y2]=point(to);
   const length=Math.hypot(x2-x1,y2-y1),dx=(x2-x1)/length,dy=(y2-y1)/length;
   const hint=kind==='hint',start=hint?0:.28,end=hint?0:.31;
-  const tipX=x2-dx*end,tipY=y2-dy*end;
+  const tipX=x2-dx*end-(hint?0:dy*.08),tipY=y2-dy*end+(hint?0:dx*.08);
   const depth=hint ? .38 : .20,width=hint ? .23 : .13;
   const baseX=tipX-dx*depth,baseY=tipY-dy*depth;
   const arrow=svg.ownerDocument.createElementNS(ns,'g');
   arrow.setAttribute('class','cs-arrow-'+kind+(geometric?' cs-geometric':''));
   arrow.dataset.from=from;arrow.dataset.to=to;
   const line=svg.ownerDocument.createElementNS(ns,'line');
-  line.setAttribute('x1',x1+dx*start);line.setAttribute('y1',y1+dy*start);
+  line.setAttribute('x1',x1+dx*start-(hint?0:dy*.08));line.setAttribute('y1',y1+dy*start+(hint?0:dx*.08));
   line.setAttribute('x2',baseX);line.setAttribute('y2',baseY);
   line.setAttribute('stroke-width',hint ? .19 : .09);line.setAttribute('stroke-linecap','round');
   arrow.appendChild(line);
@@ -70,10 +72,10 @@ function boardSvg(board,cls){
 }
 const sideName=color=>color==='w'?'White':'Black';
 function dueLabel(p){
-  if(!p.reviews)return 'New';
-  if(p.due<=Date.now())return 'Due';
-  if(p.streak>=4)return 'Mastered';
-  return 'Review '+new Date(p.due).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+  if(!p.enrolled)return 'Unenrolled';
+  const stage=p.stage===null?'Lesson':STAGES[p.stage][0];
+  if(p.paused)return stage+' · Paused';
+  return isDue(p)?stage+' · Due':stage;
 }
 function errorText(e){return e?.message||String(e)}
 class ImportModal extends Modal{
@@ -179,8 +181,8 @@ function previewBoard(parent,fen,color,label,lastMove){
   }));
 }
 class CompareModal extends Modal{
-  constructor(app,rep,first,overrides){
-    super(app);this.rep=rep;this.overrides=overrides;this.a=first;
+  constructor(app,rep,first,overrides,practice){
+    super(app);this.rep=rep;this.overrides=overrides;this.a=first;this.practice=practice;
     this.b=rep.lines.filter(l=>l.id!==first.id).sort((a,b)=>compareLines(first,b).prefix-compareLines(first,a).prefix||Number(lineGroup(b,overrides)===lineGroup(first,overrides))-Number(lineGroup(a,overrides)===lineGroup(first,overrides)))[0];
     this.question='';this.jumpDiff();
   }
@@ -205,6 +207,12 @@ class CompareModal extends Modal{
     button(nav,'Both →',()=>{this.pa=Math.min(this.a.moves.length,this.pa+1);this.pb=Math.min(this.b.moves.length,this.pb+1);this.render()},'cs-secondary',this.pa===this.a.moves.length&&this.pb===this.b.moves.length);
     button(nav,'Jump to divergence',()=>{this.jumpDiff();this.render()},'cs-primary');
     button(nav,'Jump to shared position',()=>{this.pa=meeting.a;this.pb=meeting.b;this.render()},'cs-secondary',!meeting);
+    const divergence=divergenceDecisions(this.a,this.b,this.rep.color);
+    if(divergence&&this.practice){
+      for(const [name,decision] of [['A',divergence.left],['B',divergence.right]]){
+        button(nav,'Practice '+name+' divergence',()=>{this.close();this.practice({...decision,id:divergence.id+':'+name})},'cs-secondary');
+      }
+    }
     const boards=el(c,'div','cs-compare-grid');
     const pane=(line,ply,which,positions,set)=>{
       const panel=el(boards,'section','cs-compare-pane');
@@ -242,6 +250,21 @@ class PromotionModal extends Modal{
   }
   onClose(){this.onDismiss();this.contentEl.replaceChildren()}
 }
+class EnrollmentModal extends Modal{
+  constructor(app,lines,submit){super(app);this.lines=lines;this.submit=submit}
+  onOpen(){
+    el(this.contentEl,'h2','','Enroll variations');
+    const list=el(this.contentEl,'div','cs-group-list');
+    const options=this.lines.map(line=>[line,checkbox(list,line.title,false,()=>{})]);
+    const actions=el(this.contentEl,'div','cs-row');
+    button(actions,'Select all',()=>{for(const [,input] of options)input.checked=true},'cs-secondary');
+    button(actions,'Enroll selected',()=>{
+      const selected=options.filter(([,input])=>input.checked).map(([line])=>line);
+      if(selected.length){this.close();void this.submit(selected);}
+    },'cs-primary');
+  }
+  onClose(){this.contentEl.replaceChildren()}
+}
 class StudyView extends ItemView{
   constructor(leaf,plugin){
     super(leaf);this.plugin=plugin;this.store=plugin.store;
@@ -250,7 +273,14 @@ class StudyView extends ItemView{
     this.selected=null;this.legal=[];this.lastMove=null;this.lastDecision=null;this.attempted=null;
     this.attempts=0;this.correct=0;this.hints=0;this.decisions=[];this.missStreak=0;this.hintUci=null;this.decisionHint=null;this.visionHint=null;this.completed=false;this.busy=false;this.timer=null;this.savePending=false;
     this.visionEnabled=false;this.visionLayer='combined';this.visionInspect=false;this.inspectedSquare=null;
+    this.visionRelationshipFilter=false;
     this.visionOptions=new Set();this.visionSections=new Set();this.lastPlayed=null;
+    this.confusableId='';this.confusableSide='left';
+    this.lessonLimit=3;this.lessonQueue=[];this.lessonPreview=false;
+    this.dashboardOpen=false;this.dashboardRep='';this.dashboardGroup='';this.dashboardMastery='';this.dashboardLine='';
+    this.hideDrill=false;this.hideMixed=true;
+    this.reviewAuto=true;
+    this.submittedMoves=new WeakSet();
     this.status='';this.statusKind='';this.lastLineId=null;this.question='why';this.custom='';
     this.contextMode='current';this.analyses=new Map();this.analysing=null;this.active=false;this.reloadTimer=null;this.notes=[];this.noteDrafts=new Map();this.notesOpen=false;this.spotSelection='';this.includeRecovered=false;this.activeSpot=null;this.lastSpotId=null;this.groupNoteSelection='';
   }
@@ -259,6 +289,11 @@ class StudyView extends ItemView{
   getIcon(){return 'book-open'}
   async onOpen(){
     this.active=true;this.contentEl.classList.add('chess-study-view');this.sound=new ChessSound(this.contentEl.ownerDocument.defaultView);
+    try{
+      const settings=this.contentEl.ownerDocument.defaultView.localStorage;
+      this.hideDrill=settings.getItem('chess-study-hide-drill')==='true';
+      this.hideMixed=settings.getItem('chess-study-hide-mixed')!=='false';
+    }catch{}
     await this.reload(true);
     this.registerEvent(this.app.vault.on('modify',f=>{if(isChessData(f.path))this.scheduleReload()}));
     this.registerEvent(this.app.vault.on('create',f=>{if(isChessData(f.path))this.scheduleReload()}));
@@ -294,12 +329,119 @@ class StudyView extends ItemView{
   }
   setMode(mode){
     if(this.savePending||this.pendingSummary)return;
-    this.cancelTimer();this.mode=mode;this.activeSpot=null;this.spotSelection='';this.setupOpen=true;this.notesOpen=false;this.line=null;this.game=null;this.completed=false;this.lastDecision=null;this.attempted=null;this.selected=null;
+    this.cancelTimer();this.mode=mode;this.confusableId='';this.lessonPreview=false;this.lessonQueue=[];this.activeSpot=null;this.spotSelection='';this.setupOpen=true;this.notesOpen=false;this.line=null;this.game=null;this.completed=false;this.lastDecision=null;this.attempted=null;this.selected=null;
     this.status=mode==='review'?'Choose a variation, then start review.':mode==='trouble'?'Choose a trouble spot to practice.':'Choose a drill to begin.';this.statusKind='';this.render();
   }
   groupOverrides(){return this.groups[this.rep?.id]||{}}
   groupLines(){return this.rep?.lines.filter(l=>inGroup(l,this.groupScope,this.groupOverrides()))||[]}
   scopeLines(){return this.groupLines().filter(l=>this.scope==='all'||l.id===this.scope)}
+  learningState(line){return progressFor(this.events,this.rep.id,line.id)}
+  dashboardEntries(){
+    const reps=this.reps.filter(rep=>!this.dashboardRep||rep.id===this.dashboardRep);
+    return reps.flatMap(rep=>rep.lines
+      .filter(line=>inGroup(line,this.dashboardGroup,this.groups[rep.id]))
+      .map(line=>({rep,line,progress:progressFor(this.events,rep.id,line.id)})));
+  }
+  dashboardStart(entry,mode){
+    if(!entry||this.savePending||this.pendingSummary)return;
+    this.dashboardOpen=false;
+    this.changeRep(entry.rep.id);
+    this.setMode(mode);
+    this.groupScope=this.dashboardGroup;
+    this.dueOnly=true;
+    this.render();
+  }
+  renderDashboard(parent){
+    const panel=el(parent,'section','cs-panel cs-dashboard');
+    el(panel,'h3','','Learning dashboard');
+    const filters=el(panel,'div','cs-filters');
+    select(filters,'Dashboard repertoire',[['','All repertoires'],...this.reps.map(rep=>[rep.id,rep.name])],this.dashboardRep,value=>{
+      this.dashboardRep=value;this.dashboardGroup='';this.dashboardLine='';this.render();
+    });
+    const selectedRep=this.reps.find(rep=>rep.id===this.dashboardRep);
+    if(selectedRep){
+      const groups=groupOptions(selectedRep.lines,this.groups[selectedRep.id]);
+      select(filters,'Dashboard group',[['','All groups'],...groups.map(group=>[group.path,group.path])],this.dashboardGroup,value=>{
+        this.dashboardGroup=value;this.dashboardLine='';this.render();
+      });
+    }
+    const entries=this.dashboardEntries(),totals=learningOverview(entries.map(entry=>entry.progress));
+    const actions=el(panel,'div','cs-row');
+    const represented=new Set(entries.map(entry=>entry.rep));
+    let troubleEntry;
+    for(const rep of represented){
+      const lines=entries.filter(entry=>entry.rep===rep).map(entry=>entry.line);
+      const spot=troubleSpots(this.events,rep.id,lines,rep.color).find(spot=>!spot.recovered);
+      if(spot){troubleEntry={rep,line:spot.line};break;}
+    }
+    button(actions,'Open lessons',()=>this.dashboardStart(entries.find(e=>isLesson(e.progress)), 'lesson'),'cs-primary',!totals.lessons);
+    button(actions,'Open due reviews',()=>this.dashboardStart(entries.find(e=>isDue(e.progress)), 'drill'),'cs-primary',!totals.due);
+    button(actions,'Open trouble spots',()=>this.dashboardStart(troubleEntry,'trouble'),'cs-secondary',!troubleEntry);
+    const metrics=el(panel,'div','cs-dashboard-grid');
+    for(const [label,count] of [['Available lessons',totals.lessons],['Due reviews',totals.due],['Upcoming in 24 hours',totals.day],
+      ['Upcoming in 7 days',totals.week],['Enrolled',totals.enrolled],['Paused',totals.paused],['Unenrolled',totals.unenrolled]]){
+      const item=el(metrics,'div','cs-dashboard-stat');el(item,'strong','',String(count));el(item,'span','',label);
+    }
+    el(panel,'h3','','Mastery');
+    const mastery=el(panel,'div','cs-row');
+    for(const category of ['Apprentice','Guru','Master','Enlightened','Burned']){
+      const active=this.dashboardMastery===category;
+      const option=button(mastery,category+' ('+(totals.mastery[category]||0)+')',()=>{
+        this.dashboardMastery=active?'':category;this.dashboardLine='';this.render();
+      },active?'cs-primary':'cs-secondary');
+      option.setAttribute('aria-pressed',String(active));
+    }
+    if(this.dashboardMastery){
+      const variations=el(panel,'div','cs-group-list');
+      const matches=entries.filter(({progress})=>progress.stage!==null&&STAGES[progress.stage][2]===this.dashboardMastery);
+      for(const {rep,line} of matches){
+        button(variations,line.title,()=>{this.dashboardLine=rep.id+':'+line.id;this.render()},'cs-secondary');
+      }
+      if(!matches.length)el(variations,'p','cs-muted','No variations in this category.');
+    }
+    select(filters,'Learning variation',[['','Choose a variation'],...entries.map(({rep,line})=>[rep.id+':'+line.id,rep.name+' · '+line.title])],this.dashboardLine,id=>{
+      this.dashboardLine=id;this.dashboardMastery='';this.render();
+    });
+    const detail=entries.find(({rep,line})=>this.dashboardLine===rep.id+':'+line.id);
+    if(detail)this.renderLearningDetails(panel,detail);
+    const breakdown=el(panel,'details','');
+    el(breakdown,'summary','','Progress by repertoire and group');
+    for(const rep of represented){
+      const lines=entries.filter(entry=>entry.rep===rep);
+      const summary=progress=>{
+        const overview=learningOverview(progress);
+        return overview.enrolled+'/'+progress.length+' enrolled · '+overview.lessons+' lessons · '+overview.due+' due';
+      };
+      el(breakdown,'p','',rep.name+' · '+summary(lines.map(entry=>entry.progress)));
+      for(const group of groupOptions(lines.map(entry=>entry.line),this.groups[rep.id])){
+        const progress=lines.filter(entry=>inGroup(entry.line,group.path,this.groups[rep.id])).map(entry=>entry.progress);
+        el(breakdown,'p','cs-muted',group.path+' · '+summary(progress));
+      }
+    }
+  }
+  renderLearningDetails(parent,{rep,line,progress}){
+    const detail=el(parent,'section','cs-panel');
+    el(detail,'h3','',line.title);
+    el(detail,'div','',dueLabel(progress)+(progress.due!==null?' · Next review '+new Date(progress.due).toLocaleString():''));
+    el(detail,'p','cs-muted',(progress.moveAttempts-progress.correctMoves)+' missed moves · '+progress.hints+' hints · '+progress.attempts+' variation attempts');
+    const history=el(detail,'ul','cs-group-list');
+    for(const event of this.events.filter(e=>e.rep===rep.id&&e.line===line.id).sort((a,b)=>b.at-a.at)){
+      const failed=event.failedDecisions==null?'':' · '+event.failedDecisions+' failed decisions';
+      const result=event.moveAttempts==null?'':' · '+(event.moveAttempts-event.correctMoves)+' missed · '+event.hints+' hints'+failed;
+      el(history,'li','cs-muted',new Date(event.at).toLocaleString()+' · '+(event.kind||'Legacy review')+result);
+    }
+  }
+  async learningAction(kind,lines){
+    if(!this.rep||this.savePending||this.pendingSummary)return;
+    const rep=this.rep.id;
+    this.savePending=true;
+    try{
+      const at=Date.now();
+      const events=await this.store.appendMany(lines.map(line=>({rep,line:line.id,kind,at,srsVersion:SRS_VERSION})));
+      this.events=[...new Map([...this.events,...events].map(e=>[e.id,e])).values()];
+    }catch(error){new Notice('Learning progress: '+errorText(error))}
+    finally{this.savePending=false;if(this.active)this.render()}
+  }
   organizeGroups(){
     if(!this.rep)return;
     const rep=this.rep;
@@ -311,6 +453,20 @@ class StudyView extends ItemView{
     }).open()
   }
   isPractice(){return this.mode!=='review'}
+  hideIdentity(){
+    return !!this.line&&!this.completed&&!this.lessonPreview&&this.isPractice()&&
+      (this.mode==='mixed'?this.hideMixed:this.hideDrill);
+  }
+  renderIdentitySetting(parent){
+    if(!this.isPractice())return;
+    const mode=this.mode==='mixed'?'Mixed':'Drill',property='hide'+mode;
+    const setting=checkbox(parent,'Hide variation names during training',this[property],checked=>{
+      this[property]=checked;
+      try{this.contentEl.ownerDocument.defaultView.localStorage.setItem('chess-study-hide-'+mode.toLowerCase(),String(checked))}catch{}
+      this.render();
+    });
+    setting.dataset.visionControl='hide-variation';
+  }
   spots(){return troubleSpots(this.events,this.rep.id,this.scopeLines(),this.rep.color)}
   async saveStudyNote(ref,value){
     const k=noteKey(ref),note=await this.store.saveNote({...ref,text:value});
@@ -321,7 +477,7 @@ class StudyView extends ItemView{
     return note;
   }
   openGroupNotes(){
-    if(!this.rep)return;
+    if(!this.rep||this.hideIdentity())return;
     if(this.isPractice()&&this.turnReady()&&this.notes.some(n=>n.rep===this.rep.id&&n.scope==='group'&&n.text.trim()))this.recordHint('group notes');
     const paths=[...new Set([...groupOptions(this.rep.lines,this.groupOverrides()).map(g=>g.path),...this.notes.filter(n=>n.rep===this.rep.id&&n.scope==='group').map(n=>n.target)])].sort();
     const initial=this.groupScope||(this.line?lineGroup(this.line,this.groupOverrides()):paths[0]);
@@ -329,52 +485,83 @@ class StudyView extends ItemView{
     this.render();
   }
   openComparison(){
-    if(!this.rep||this.rep.lines.length<2)return;
+    if(!this.rep||this.rep.lines.length<2||this.hideIdentity())return;
     this.recordHint('variation comparison');
     const first=this.line||this.scopeLines()[0]||this.rep.lines[0];
-    new CompareModal(this.app,this.rep,first,this.groupOverrides()).open();
+    new CompareModal(this.app,this.rep,first,this.groupOverrides(),spot=>this.startTrouble(spot,'confusable')).open();
     this.render();
   }
-  startTrouble(explicit){
+  startTrouble(explicit,kind='trouble'){
     if(!this.rep||this.savePending||this.pendingSummary)return;
-    const spots=this.spots(),available=spots.filter(p=>this.includeRecovered||!p.recovered);
+    this.lessonPreview=false;
+    const spots=explicit?[]:this.spots(),available=spots.filter(p=>this.includeRecovered||!p.recovered);
     const chosen=explicit||available.find(p=>p.id===this.spotSelection)||available.find(p=>p.id!==this.lastSpotId)||available[0];
-    this.mode='trouble';
+    this.mode=kind;
     if(explicit&&!this.scopeLines().some(l=>l.id===explicit.line.id)){this.groupScope='';this.scope=explicit.line.id;}
     if(!chosen){this.setupOpen=true;this.status=spots.length?'All trouble spots in this selection are recovered. Include recovered spots to practice again.':'No recorded trouble spots here. Complete a drill with missed moves or hints first.';this.statusKind='';this.render();return;}
     this.sound?.unlock();this.cancelTimer();
-    this.activeSpot=chosen;this.sessionKind='trouble';this.sessionStartedAt=Date.now();this.sessionGroup=this.groupScope;this.sessionScope=chosen.line.id;this.sessionFen=chosen.line.fen;
+    this.activeSpot=chosen;this.sessionKind=kind;this.sessionReviewToken=null;this.sessionStartedAt=Date.now();this.sessionGroup=this.groupScope;this.sessionScope=chosen.line.id;this.sessionFen=chosen.line.fen;
     this.line=chosen.line;this.cursor=chosen.ply;this.game=boardAt(this.line,this.cursor);this.lastPlayed=null;this.history=this.line.moves.slice(0,this.cursor).map(m=>({san:m.san,uci:m.uci}));
     const last=this.history.at(-1);this.lastMove=last?{from:last.uci.slice(0,2),to:last.uci.slice(2,4)}:null;
     this.lastDecision=null;this.attempted=null;this.selected=null;this.legal=[];this.attempts=0;this.correct=0;this.hints=0;this.decisions=[];this.missStreak=0;this.hintUci=null;this.decisionHint=null;this.visionHint=null;this.notesOpen=false;this.setupOpen=false;this.completed=false;this.contextMode='current';this.statusKind='';
-    this.status='Trouble spot · '+sideName(this.rep.color)+' to move';this.render();
+    this.status=(kind==='confusable'?'Divergence practice':'Trouble spot')+' · '+sideName(this.rep.color)+' to move';this.render();
   }
   start(options={}){
     if(!this.rep||this.savePending||this.pendingSummary)return;
     if(this.mode==='trouble'){this.startTrouble(options.spot);return}
+    if(this.mode==='confusable'){
+      const pairs=confusablePairs(this.groupLines(),this.events,this.rep.id,this.rep.color);
+      const pair=pairs.find(pair=>pair.id===this.confusableId)||pairs[0];
+      if(pair)this.startTrouble({...pair[this.confusableSide],id:pair.id+':'+this.confusableSide},'confusable');
+      else{this.status='No shared-prefix or logged confusing decisions in this group.';this.render();}
+      return;
+    }
     this.activeSpot=null;this.sound?.unlock();this.cancelTimer();
+    this.mixed=null;
     const now=Date.now();
     let line=options.line;
-    if(!line){
+    if(this.mode==='mixed'){
+      const lines=this.scopeLines();
+      if(lines.length){
+        this.mixed=new MixedPractice(lines);
+        [line]=this.mixed.result();
+      }
+    }
+    if(this.mode==='lesson'&&!line){
+      this.lessonQueue=this.scopeLines().filter(line=>isLesson(this.learningState(line))).slice(0,this.lessonLimit);
+      line=this.lessonQueue.shift();
+    }
+    if(!line&&!['lesson','mixed'].includes(this.mode)){
       if(this.mode==='review'||this.scope!=='all')line=this.scopeLines()[0];
       else line=chooseLine(this.scopeLines(),this.events,this.rep.id,this.lastLineId,now,this.dueOnly);
     }
     if(!line){
-      this.status='No scheduled variations due. Replay for extra training, or switch Practice to Extra training.';this.statusKind='';this.setupOpen=true;
+      this.status=this.mode==='lesson'?'No lessons available in this selection. Enroll variations to learn them.':'No scheduled variations due. Choose Extra training to practice any variation.';this.statusKind='';this.setupOpen=true;
       if(!this.completed){this.line=null;this.game=null;}
       this.render();return;
     }
     const progress=progressFor(this.events,this.rep.id,line.id);
-    this.sessionKind=this.mode==='review'?'review':options.extra||!this.dueOnly||progress.due>now?'extra':'scheduled';
+    if(this.mode==='lesson'&&!isLesson(progress)){this.status='This lesson is no longer available.';this.render();return;}
+    this.sessionKind=this.mode==='mixed'?'mixed':this.mode==='lesson'?'lesson':this.mode==='review'?'review':options.extra||!this.dueOnly||!isDue(progress,now)?'extra':'scheduled';
+    this.sessionReviewToken=progress.token;
     this.sessionStartedAt=now;this.sessionGroup=this.groupScope;
-    this.setupOpen=false;this.sessionScope=options.exact?line.id:this.scope;this.sessionFen=line.fen;this.line=line;this.game=new Chess(line.fen);this.cursor=0;this.history=[];this.lastMove=null;this.lastPlayed=null;this.lastDecision=null;this.attempted=null;
+    this.setupOpen=false;this.sessionScope=options.exact?line.id:this.scope;this.sessionFen=this.mixed?.fen||line.fen;this.line=line;this.game=new Chess(this.sessionFen);this.cursor=0;this.history=[];this.lastMove=null;this.lastPlayed=null;this.lastDecision=null;this.attempted=null;
     this.selected=null;this.legal=[];this.attempts=0;this.correct=0;this.hints=0;this.decisions=[];this.missStreak=0;this.hintUci=null;this.decisionHint=null;this.visionHint=null;this.notesOpen=false;
-    this.completed=false;this.statusKind='';this.status=this.mode==='drill'?(this.sessionKind==='scheduled'?'Scheduled review · starting…':'Extra training · starting…'):'Review the moves at your own pace.';this.contextMode='current';
-    this.render();if(this.mode==='drill')this.advanceOpponent();
+    this.completed=false;this.statusKind='';this.status=this.mode==='mixed'?'Mixed practice':this.mode==='lesson'?'Lesson recall':this.mode==='drill'?(this.sessionKind==='scheduled'?'Scheduled review · starting…':'Extra training · starting…'):'Review the moves at your own pace.';this.contextMode='current';
+    this.lessonPreview=this.mode==='lesson'&&!options.recall;
+    this.render();if(['drill','mixed'].includes(this.mode)||(this.mode==='lesson'&&!this.lessonPreview))this.advanceOpponent();
+    else if(this.mode==='review')this.advanceReview();
   }
-  replay(){if(this.mode==='trouble'&&this.activeSpot)this.startTrouble(this.activeSpot);else if(this.line&&this.mode==='drill')this.start({line:this.line,extra:true,exact:true})}
-  nextVariation(){if(this.mode==='trouble')this.spotSelection='';else this.scope='all';this.start()}
-  expected(){return this.line?.moves[this.cursor]||null}
+  replay(){if(this.activeSpot&&['trouble','confusable'].includes(this.mode))this.startTrouble(this.activeSpot,this.mode);else if(this.line&&this.mode==='drill')this.start({line:this.line,extra:true,exact:true});else if(this.mode==='lesson')this.start({line:this.line})}
+  nextVariation(){
+    if(this.mode==='lesson'){
+      const next=this.lessonQueue.find(line=>isLesson(this.learningState(line)));
+      if(next){this.lessonQueue=this.lessonQueue.slice(this.lessonQueue.indexOf(next)+1);this.start({line:next});}
+      return;
+    }
+    if(this.mode==='trouble')this.spotSelection='';else if(this.mode!=='mixed')this.scope='all';this.start()
+  }
+  expected(){return this.mode==='mixed'?(this.mixed?.choices().values().next().value||null):this.line?.moves[this.cursor]||null}
   currentCtx(){
     if(!this.line||!this.game||!this.rep)return null;
     const fen=this.game.fen(),expect=this.expected(),alts=this.index.get(key(fen))||[];
@@ -386,16 +573,29 @@ class StudyView extends ItemView{
     return {...c,analysis:this.analyses.get(this.analysisKey(c))||null};
   }
   analysisKey(ctx){return [ctx.fen,ctx.expectedUci,ctx.attemptedUci].join('|')}
-  turnReady(){return !!this.game&&!this.completed&&!this.busy&&!this.savePending&&(this.mode==='review'||this.game.turn()===this.rep.color)}
+  turnReady(){return !!this.game&&!this.lessonPreview&&!this.completed&&!this.busy&&!this.savePending&&(this.mode==='review'||this.game.turn()===this.rep.color)}
   advanceOpponent(){
-    if(!this.game||this.mode!=='drill')return;
-    if(this.cursor>=this.line.moves.length){void this.finish();return;}
+    if(!this.game||!['drill','lesson','mixed'].includes(this.mode))return;
+    if(!this.expected()){void this.finish();return;}
     if(this.game.turn()===this.rep.color){this.busy=false;this.status=this.statusKind==='warn'?this.status:sideName(this.rep.color)+' to move';this.render();return}
     this.busy=true;this.status=sideName(this.game.turn())+' replies…';this.render();
     this.timer=setTimeout(()=>{
-      this.timer=null;if(!this.active||!this.game||this.mode!=='drill')return;
-      try{this.applyReference(this.expected());this.busy=false;this.statusKind='';this.advanceOpponent();}
+      this.timer=null;if(!this.active||!this.game||!['drill','lesson','mixed'].includes(this.mode))return;
+      try{this.applyReference(this.mode==='mixed'?this.mixed.reply():this.expected());this.busy=false;this.statusKind='';this.advanceOpponent();}
       catch(e){this.busy=false;this.status='Repertoire position mismatch: '+errorText(e);this.statusKind='warn';this.render()}
+    },420);
+  }
+  advanceReview(){
+    if(!this.reviewAuto||this.mode!=='review'||!this.game||!this.expected()||this.game.turn()===this.rep.color)return;
+    const game=this.game,cursor=this.cursor,reply=this.expected();
+    this.cancelTimer();
+    this.busy=true;this.status=sideName(game.turn())+' replies…';this.render();
+    this.timer=setTimeout(()=>{
+      this.timer=null;this.busy=false;
+      if(!this.active||!this.reviewAuto||this.mode!=='review'||this.game!==game||this.cursor!==cursor)return;
+      try{this.applyReference(reply);this.status='Reviewing '+reply.san;this.statusKind='';}
+      catch(error){this.status=errorText(error);this.statusKind='warn';}
+      this.render();
     },420);
   }
   applyReference(ref){
@@ -403,6 +603,7 @@ class StudyView extends ItemView{
     if(key(this.game.fen())!==key(ref.before))throw new Error('Reference FEN does not match current board.');
     const actual=play(this.game,ref.uci);
     this.lastPlayed=actual;
+    if(this.mode==='mixed')this.mixed.advance(ref.uci,actual.after);
     this.history.push({san:actual.san,uci:ref.uci});this.lastMove=actual;this.cursor++;this.selected=null;this.legal=[];this.attempted=null;this.missStreak=0;this.hintUci=null;this.decisionHint=null;this.visionHint=null;if(this.isPractice())this.notesOpen=false;this.sound?.move(actual,this.game);
   }
   chooseSquare(square){
@@ -432,29 +633,39 @@ class StudyView extends ItemView{
   }
   tryMove(move){
     const expected=this.expected();if(!move||!expected||!this.turnReady())return;
+    if(this.submittedMoves.has(move)||move.before!==this.game.fen())return;
+    this.submittedMoves.add(move);
     const actualUci=uci(move),ctx=this.currentCtx();this.selected=null;this.legal=[];
-    if(actualUci===expected.uci){
-      if(this.isPractice()){this.attempts++;this.correct++;this.decisions.push({fen:ctx.fen,expected:expected.san,played:move.san,correct:true});}
+    const accepted=this.mode==='mixed'?this.mixed.choices().get(actualUci):actualUci===expected.uci?expected:null;
+    if(accepted){
+      if(this.mode==='mixed'&&this.decisionHint)this.decisionHint.expected=accepted.san;
+      if(this.isPractice()){this.attempts++;this.correct++;this.decisions.push({decision:this.cursor,fen:ctx.fen,expected:accepted.san,played:move.san,correct:true});}
       // Retain a rejected attempt for asking about the previous decision.
-      this.lastDecision={...ctx,attempted:ctx.attempted,attemptedUci:ctx.attemptedUci};
-      this.applyReference(expected);this.statusKind='good';this.status='Correct — '+move.san;this.contextMode='current';
-      this.render();if(this.mode==='trouble')void this.finish();else if(this.mode==='drill')this.advanceOpponent();return
+      this.lastDecision={...ctx,expected:accepted.san,expectedUci:accepted.uci};
+      this.applyReference(accepted);this.statusKind='good';this.status='Correct — '+move.san;this.contextMode='current';
+      this.render();
+      if(['trouble','confusable'].includes(this.mode))void this.finish();
+      else if(this.mode!=='review')this.advanceOpponent();
+      else if(move.color===this.rep.color)this.advanceReview();
+      return;
     }
     const alternative=(this.index.get(key(this.game.fen()))||[]).find(a=>a.move.uci===actualUci&&a.line.id!==this.line.id);
     if(this.mode==='drill'&&this.sessionKind==='extra'&&this.sessionScope==='all'&&alternative&&inGroup(alternative.line,this.sessionGroup,this.groupOverrides())){
       // Coverage also assisted the accepted continuation when extra training changes lines.
       if(this.visionHint)this.visionHint.expected=alternative.move.san;
-      this.attempts++;this.correct++;this.decisions.push({fen:ctx.fen,expected:alternative.move.san,played:move.san,correct:true});
+      this.attempts++;this.correct++;this.decisions.push({decision:this.cursor,fen:ctx.fen,expected:alternative.move.san,played:move.san,correct:true});
       this.lastDecision={...ctx,expected:alternative.move.san,expectedUci:actualUci};
       this.line=alternative.line;this.cursor=alternative.ply;
       this.applyReference(alternative.move);this.status='Correct — switched to '+this.line.title;this.statusKind='good';this.contextMode='current';
+      if(this.hideIdentity())this.status='Correct — '+move.san;
       this.render();this.advanceOpponent();return;
     }
     this.attempted={san:move.san,uci:actualUci};
     if(this.isPractice()){
-      this.attempts++;this.missStreak++;this.decisions.push({fen:ctx.fen,expected:expected.san,played:move.san,correct:false,knownAlternative:!!alternative});
+      this.attempts++;this.missStreak++;this.decisions.push({decision:this.cursor,fen:ctx.fen,expected:expected.san,played:move.san,correct:false,knownAlternative:!!alternative});
     }
-    this.status=alternative?move.san+' belongs to another repertoire line. This drill targets a different continuation.':move.san+' is legal, but not the selected repertoire move. Try again or compare it.';
+    this.status=this.hideIdentity()?move.san+' is outside the target continuation. Try again.':
+      alternative?move.san+' belongs to another repertoire line. This drill targets a different continuation.':move.san+' is legal, but not the selected repertoire move. Try again or compare it.';
     if(this.isPractice()){
       this.sound?.play('miss');
       if(this.missStreak>=3){this.recordHint('three misses');this.hintUci=expected.uci;this.status='Three missed attempts — follow the arrow for '+expected.san+'.'}
@@ -463,6 +674,7 @@ class StudyView extends ItemView{
   }
   reviewAt(n){
     if(!this.line||this.mode!=='review')return;
+    this.cancelTimer();
     const clamped=Math.max(0,Math.min(n,this.line.moves.length));
     if(clamped===this.cursor+1)this.lastDecision=this.currentCtx();
     const forward=clamped===this.cursor+1;this.game=boardAt(this.line,clamped);this.cursor=clamped;if(forward){this.sound?.unlock();const m=this.line.moves[clamped-1];this.sound?.move({captured:m?.san?.includes('x')},this.game);}this.history=this.line.moves.slice(0,clamped).map(m=>({san:m.san,uci:m.uci}));
@@ -475,7 +687,7 @@ class StudyView extends ItemView{
     const expected=this.expected();
     if(!this.isPractice()||!this.turnReady()||!expected)return null;
     if(!this.decisionHint){
-      this.decisionHint={fen:this.game.fen(),expected:expected.san,hint:true,reason};
+      this.decisionHint={decision:this.cursor,fen:this.game.fen(),expected:expected.san,hint:true,reason};
       this.decisions.push(this.decisionHint);this.hints++;
     }
     return this.decisionHint;
@@ -487,12 +699,17 @@ class StudyView extends ItemView{
   }
   async finish(){
     if(this.completed||this.savePending)return;
-    this.completed=true;this.busy=false;this.savePending=true;if(this.mode==='trouble')this.lastSpotId=this.activeSpot.id;else this.lastLineId=this.line.id;
+    this.completed=true;this.busy=false;this.savePending=true;if(this.activeSpot)this.lastSpotId=this.activeSpot.id;else this.lastLineId=this.line.id;
+    const mixedLines=this.mode==='mixed'?this.mixed.result():[];
+    if(mixedLines.length)this.line=mixedLines[0];
     const perfect=this.correct===this.attempts&&this.hints===0&&this.attempts>0;
-    const summary={rep:this.rep.id,line:this.line.id,at:Date.now(),startedAt:this.sessionStartedAt,kind:this.sessionKind,attempts:1,correct:perfect?1:0,moveAttempts:this.attempts,correctMoves:this.correct,hints:this.hints,decisions:this.decisions.slice(),perfect,...(this.mode==='trouble'?{spotId:this.activeSpot.id}:{})};
+    const summary=progressEvent({rep:this.rep.id,line:this.line.id,at:Date.now(),startedAt:this.sessionStartedAt,kind:this.sessionKind,srsVersion:SRS_VERSION,reviewToken:this.sessionReviewToken,attempts:1,correct:perfect?1:0,moveAttempts:this.attempts,correctMoves:this.correct,failedDecisions:this.failedDecisions(),hints:this.hints,decisions:this.decisions.slice(),perfect,...(mixedLines.length?{compatibleLines:mixedLines.map(line=>line.id)}:{}),...(this.activeSpot?{spotId:this.activeSpot.id}:{})});
     this.pendingSummary=summary;
-    this.status=(this.mode==='trouble'?'Trouble spot':'Variation')+' completed · saving progress…';this.statusKind='good';this.render();
+    this.status=(this.activeSpot?'Decision':'Variation')+' completed · saving progress…';this.statusKind='good';this.render();
     await this.saveSummary();
+  }
+  failedDecisions(){
+    return new Set(this.decisions.filter(decision=>decision.correct===false).map(decision=>decision.decision)).size;
   }
   async saveSummary(){
     if(!this.pendingSummary)return;
@@ -500,8 +717,9 @@ class StudyView extends ItemView{
     try{
       const summary=this.pendingSummary;const event=await this.store.append(summary);
       this.pendingSummary=null;this.events=[...new Map([...this.events,event].map(e=>[e.id,e])).values()];
-      const label=summary.kind==='scheduled'?'Scheduled review':summary.kind==='trouble'?'Trouble spot':'Extra training';
-      this.status=label+' completed · '+(summary.perfect?(summary.kind==='trouble'?'Correct without hints':'Perfect variation'):(summary.moveAttempts-summary.correctMoves)+' missed moves · '+summary.hints+' hints')+(summary.kind!=='scheduled'?' · SRS unchanged':'');
+      const label=summary.kind==='scheduled'?'Scheduled review':summary.kind==='trouble'?'Trouble spot':summary.kind==='confusable'?'Divergence practice':summary.kind==='mixed'?'Mixed practice':'Extra training';
+      this.status=summary.kind==='lesson'?(this.learningState(this.line).stage===null?'Lesson available to retry · complete it without misses or hints':'Lesson completed · Apprentice I'):
+        label+' completed · '+(summary.perfect?(summary.kind==='trouble'?'Correct without hints':'Perfect variation'):(summary.moveAttempts-summary.correctMoves)+' missed moves · '+summary.hints+' hints')+(summary.kind!=='scheduled'?' · SRS unchanged':'');
       this.statusKind='good';
     }catch(e){this.status='Progress not saved: '+errorText(e);this.statusKind='warn';new Notice(this.status)}
     finally{this.savePending=false;if(this.active)this.render()}
@@ -542,7 +760,7 @@ class StudyView extends ItemView{
     c.replaceChildren();
     const root=el(c,'div','cs-app');
     const head=el(root,'div','cs-header');
-    const h=el(head,'div');el(h,'h2','cs-title','Chess Study');el(h,'div','cs-muted',this.line?this.rep.name+' · '+sideName(this.rep.color)+' · '+(this.mode==='trouble'?'Trouble spot':this.mode==='drill'?(this.sessionKind==='scheduled'?'Scheduled review':'Extra training'):'Review'):'Opening repertoire trainer');
+    const h=el(head,'div');el(h,'h2','cs-title','Chess Study');el(h,'div','cs-muted',this.line?this.rep.name+' · '+sideName(this.rep.color)+' · '+(this.mode==='trouble'?'Trouble spot':this.mode==='confusable'?'Divergence practice':this.mode==='mixed'?'Mixed practice':this.mode==='lesson'?'Lesson':this.mode==='drill'?(this.sessionKind==='scheduled'?'Scheduled review':'Extra training'):'Review'):'Opening repertoire trainer');
     const headerActions=el(head,'div','cs-header-actions');
     const soundButton=button(headerActions,this.sound?.enabled?'🔊':'🔇',()=>{this.sound?.toggle();this.render()},'cs-secondary cs-sound');
     soundButton.setAttribute('aria-label',this.sound?.enabled?'Mute chess sounds':'Enable chess sounds');soundButton.title=this.sound?.enabled?'Mute chess sounds':'Enable chess sounds';
@@ -555,18 +773,29 @@ class StudyView extends ItemView{
       button(empty,'Import your first repertoire',()=>this.importRep(),'cs-primary');
       return;
     }
-    if(!this.line||this.setupOpen){
+    const hidden=this.hideIdentity();
+    if(!hidden)button(headerActions,this.dashboardOpen?'Close dashboard':'Dashboard',()=>{this.dashboardOpen=!this.dashboardOpen;this.render()},'cs-secondary');
+    if(this.dashboardOpen&&!hidden)this.renderDashboard(root);
+    if(this.setupOpen&&hidden){
+      const controls=el(root,'div','cs-row');
+      this.renderIdentitySetting(controls);
+      button(controls,'End practice',()=>this.setMode(this.mode),'cs-secondary',this.savePending||!!this.pendingSummary);
+    }
+    if((!this.line||this.setupOpen)&&!hidden){
     const control=el(root,'section','cs-controls');
     select(control,'Repertoire',this.reps.map(r=>[r.id,r.name+' · '+sideName(r.color)]),this.rep.id,v=>this.changeRep(v));
     const stats=this.groupLines().map(l=>progressFor(this.events,this.rep.id,l.id));
-    const studied=stats.filter(p=>p.attempts).length,due=stats.filter(p=>p.due<=Date.now()).length,mastered=stats.filter(p=>p.streak>=4).length;
+    const studied=stats.filter(p=>p.attempts).length,due=stats.filter(p=>isDue(p)).length,mastered=stats.filter(p=>p.stage===BURNED).length;
     const info=el(control,'div','cs-stats');
-    for(const [v,l] of [[this.groupLines().length,'Lines'],[due,'Due'],[studied,'Studied'],[mastered,'Mastered']]){
+    for(const [v,l] of [[this.groupLines().length,'Lines'],[stats.filter(isLesson).length,'Lessons'],[due,'Due'],[studied,'Studied'],[mastered,'Burned']]){
       const box=el(info,'div','cs-stat');el(box,'strong','',String(v));el(box,'small','',l)
     }
     const modes=el(root,'div','cs-modebar');
     button(modes,'Drill',()=>this.setMode('drill'),this.mode==='drill'?'cs-primary':'cs-secondary',this.savePending||!!this.pendingSummary);
+    button(modes,'Mixed practice',()=>this.setMode('mixed'),this.mode==='mixed'?'cs-primary':'cs-secondary',this.savePending||!!this.pendingSummary);
+    button(modes,'Lessons',()=>this.setMode('lesson'),this.mode==='lesson'?'cs-primary':'cs-secondary',this.savePending||!!this.pendingSummary);
     button(modes,'Review',()=>this.setMode('review'),this.mode==='review'?'cs-primary':'cs-secondary',this.savePending||!!this.pendingSummary);
+    button(modes,'Confusable variations',()=>this.setMode('confusable'),this.mode==='confusable'?'cs-primary':'cs-secondary',this.savePending||!!this.pendingSummary);
     button(modes,'Trouble spots',()=>this.setMode('trouble'),this.mode==='trouble'?'cs-primary':'cs-secondary',this.savePending||!!this.pendingSummary);
     const groups=el(root,'div','cs-filters cs-group-filter');
     const choices=groupOptions(this.rep.lines,this.groupOverrides());
@@ -575,31 +804,76 @@ class StudyView extends ItemView{
     button(groups,'Group notes',()=>this.openGroupNotes(),'cs-secondary');
     button(groups,'Compare variations',()=>this.openComparison(),'cs-secondary',this.rep.lines.length<2);
     const filters=el(root,'div','cs-filters');
+    this.renderIdentitySetting(filters);
     const variants=[['all',this.mode==='review'?'First variation':'All variations'],...this.groupLines().map(l=>[l.id,l.title+' · '+dueLabel(progressFor(this.events,this.rep.id,l.id))])];
     select(filters,'Variation',variants,this.scope,v=>{if(this.savePending||this.pendingSummary)return;this.scope=v;this.spotSelection='';this.render()});
+    const chosen=this.scope!=='all'?this.scopeLines()[0]:null;
+    const learning=chosen?this.learningState(chosen):null;
+    const availableEnrollment=this.groupLines().filter(line=>!this.learningState(line).enrolled);
+    if(availableEnrollment.length){
+      button(filters,'Enroll variations',()=>new EnrollmentModal(this.app,availableEnrollment,lines=>this.learningAction('enroll',lines)).open(),'cs-secondary',this.savePending);
+      button(filters,this.groupScope?'Enroll group':'Enroll repertoire',()=>this.learningAction('enroll',availableEnrollment),'cs-secondary',this.savePending);
+    }
+    if(chosen){
+      const [action,label]=!learning.enrolled?['enroll','Enroll variation']:learning.stage===BURNED?['reactivate','Reactivate at Apprentice I']:
+        learning.paused?['resume','Resume learning']:['pause','Pause learning'];
+      button(filters,label,()=>this.learningAction(action,[chosen]),'cs-secondary',this.savePending);
+    }
+    if(this.mode==='lesson'){
+      const available=this.scopeLines().filter(line=>isLesson(this.learningState(line))).length;
+      const maximum=Math.max(1,available);
+      const field=el(filters,'label','cs-field');
+      el(field,'span','cs-label','New lessons');
+      const limit=el(field,'input','cs-input');
+      limit.type='number';limit.min='1';limit.max=String(maximum);limit.step='1';
+      limit.value=String(Math.min(this.lessonLimit,maximum));
+      limit.disabled=available===0;
+      limit.addEventListener('input',()=>{
+        if(Number.isFinite(limit.valueAsNumber))this.lessonLimit=Math.max(1,Math.min(maximum,Math.trunc(limit.valueAsNumber)));
+      });
+    }
     if(this.mode==='drill')select(filters,'Practice',[['due','Scheduled reviews'],['all','Extra training']],this.dueOnly?'due':'all',v=>{this.dueOnly=v==='due';this.render()});
+    if(this.mode==='confusable'){
+      const pairs=confusablePairs(this.groupLines(),this.events,this.rep.id,this.rep.color);
+      const selected=pairs.find(pair=>pair.id===this.confusableId)||pairs[0];
+      if(selected){
+        select(filters,'Confusable pair',pairs.map(p=>[p.id,p.left.line.title+' / '+p.right.line.title+' · '+p.prefix+' shared plies']),selected.id,id=>{this.confusableId=id;this.render()});
+        select(filters,'Practice side',[['left','First variation'],['right','Second variation']],this.confusableSide,side=>{this.confusableSide=side});
+        el(filters,'small','cs-muted',(selected.samePawns?'Same pawn structure · ':'')+selected.confusion+' logged repertoire mix-ups');
+      }
+    }
     if(this.mode==='trouble'){
       const spots=this.spots(),available=spots.filter(p=>this.includeRecovered||!p.recovered);
       select(filters,'Trouble spot',[['','Automatic · weakest first'],...available.map(p=>[p.id,p.line.title+' · '+moveLabel(p.move.before)+' · '+p.misses+' missed / '+p.hints+' hints'+(p.recovered?' · Recovered':'')])],available.some(p=>p.id===this.spotSelection)?this.spotSelection:'',v=>{this.spotSelection=v});
       select(filters,'Spot filter',[['active','Unresolved only'],['all','Include recovered']],this.includeRecovered?'all':'active',v=>{this.includeRecovered=v==='all';this.spotSelection='';this.render()});
       el(root,'p','cs-muted cs-spot-summary',spots.filter(p=>!p.recovered).length+' unresolved · '+spots.filter(p=>p.recovered).length+' recovered. Practice starts at the missed position; no SRS changes.');
     }
-    button(filters,this.mode==='trouble'?'Start trouble spot':this.line?(this.completed?'Next variation':'Start again'):(this.mode==='review'?'Start review':'Start drill'),()=>this.start(),'cs-primary',this.savePending||!!this.pendingSummary);
+    button(filters,this.mode==='confusable'?'Start divergence practice':this.mode==='mixed'?'Start mixed practice':this.mode==='lesson'?'Start lessons':this.mode==='trouble'?'Start trouble spot':this.line?(this.completed?'Next variation':'Start again'):(this.mode==='review'?'Start review':'Start drill'),()=>this.start(),'cs-primary',this.savePending||!!this.pendingSummary);
     if(this.line)button(filters,'＋ Import PGN',()=>this.importRep(),'cs-secondary',this.savePending||!!this.pendingSummary);
     }
     if(!this.line||!this.game){
       el(root,'div','cs-empty cs-compact',this.status||'Start a drill to practise your repertoire.');
       c.scrollTop=scroll;return
     }
+    if(this.lessonPreview){
+      const lesson=el(root,'section','cs-panel');
+      el(lesson,'h3','',this.line.title);
+      previewBoard(lesson,this.line.fen,this.rep.color,'Lesson start',null);
+      el(lesson,'p','',formatMoves(this.line.moves,this.line.fen));
+      button(lesson,'Practice lesson',()=>this.start({line:this.line,recall:true}),'cs-primary');
+      c.scrollTop=scroll;return;
+    }
     const layout=el(root,'div','cs-layout');
     const left=el(layout,'div','cs-left');
     const lineHead=el(left,'div','cs-boardhead');const label=el(lineHead,'div');
-    el(label,'h3','cs-line-title',this.line.title);
-    el(label,'small','cs-muted cs-line-group',lineGroup(this.line,this.groupOverrides()));
+    el(label,'h3','cs-line-title',hidden?'Variation practice':this.line.title);
+    if(!hidden)el(label,'small','cs-muted cs-line-group',lineGroup(this.line,this.groupOverrides()));
     el(label,'div','cs-muted',this.isPractice()?(this.completed?'Completed':sideName(this.game.turn())+' to move'):'Review');
     button(lineHead,'Flip',()=>{this.orientation=(this.orientation||this.rep.color)==='w'?'b':'w';this.render()},'cs-secondary');
-    const percent=this.mode==='trouble'?(this.completed?100:0):Math.min(100,100*this.cursor/Math.max(1,this.line.moves.length));
-    const meter=el(left,'div','cs-progress');const fill=el(meter,'div','cs-progress-fill');fill.style.width=percent+'%';
+    if(!hidden){
+      const percent=['trouble','confusable','mixed'].includes(this.mode)?(this.completed?100:0):Math.min(100,100*this.cursor/Math.max(1,this.line.moves.length));
+      const meter=el(left,'div','cs-progress');const fill=el(meter,'div','cs-progress-fill');fill.style.width=percent+'%';
+    }
     // Record assistance when it is displayed, including after the opponent replies.
     if(this.visionEnabled&&this.visionAssistanceVisible())this.visionHint=this.recordHint('board vision')||this.visionHint;
     const vision=this.visionEnabled?this.boardVision():null;
@@ -608,11 +882,11 @@ class StudyView extends ItemView{
     if(this.visionOptions.has('impact')&&vision)this.renderMoveImpact(left,vision.impact);
     if(this.visionInspect)this.renderSquareInspector(left,vision);
     const boardFooter=el(left,'div','cs-boardfooter');
-    el(boardFooter,'span','cs-muted',this.mode==='trouble'?(this.completed?'1 / 1 decision':'0 / 1 decision'):this.cursor+' / '+this.line.moves.length+' moves');
+    el(boardFooter,'span','cs-muted',this.activeSpot?(this.completed?'1 / 1 decision':'0 / 1 decision'):this.mode==='mixed'||hidden?this.cursor+' moves':this.cursor+' / '+this.line.moves.length+' moves');
     if(this.isPractice()){
       if(this.completed){
-        button(boardFooter,this.mode==='trouble'?'Replay spot':'Replay variation',()=>this.replay(),'cs-secondary',this.savePending||!!this.pendingSummary);
-        button(boardFooter,this.mode==='trouble'?'Next trouble spot':this.dueOnly?'Next due variation':'Next variation',()=>this.nextVariation(),'cs-primary',this.savePending||!!this.pendingSummary);
+        if(this.mode!=='mixed'&&(this.mode!=='lesson'||isLesson(this.learningState(this.line))))button(boardFooter,this.mode==='lesson'?'Retry lesson':this.activeSpot?'Replay spot':'Replay variation',()=>this.replay(),'cs-secondary',this.savePending||!!this.pendingSummary);
+        if(this.mode!=='confusable'&&(this.mode!=='lesson'||this.lessonQueue.length))button(boardFooter,this.mode==='mixed'?'New mixed practice':this.mode==='lesson'?'Next lesson':this.mode==='trouble'?'Next trouble spot':this.dueOnly?'Next due variation':'Next variation',()=>this.nextVariation(),'cs-primary',this.savePending||!!this.pendingSummary);
       }
       else button(boardFooter,'Hint',()=>this.hint(),'cs-secondary',!this.turnReady()||!this.expected());
     }
@@ -621,12 +895,18 @@ class StudyView extends ItemView{
       button(boardFooter,'←',()=>this.reviewAt(this.cursor-1),'cs-secondary',this.cursor===0).setAttribute('aria-label','Previous move');
       button(boardFooter,'→',()=>this.reviewAt(this.cursor+1),'cs-primary',this.cursor===this.line.moves.length).setAttribute('aria-label','Next move');
       button(boardFooter,'⏭',()=>this.reviewAt(this.line.moves.length),'cs-secondary',this.cursor===this.line.moves.length).setAttribute('aria-label','Last move');
+      const auto=checkbox(boardFooter,'Automatically play opponent moves',this.reviewAuto,value=>{
+        this.reviewAuto=value;
+        if(value)this.advanceReview();
+        else if(this.busy){this.cancelTimer();this.status='Review the next repertoire move.';}
+        this.render();
+      });
+      auto.dataset.visionControl='review-auto';
     }
     const st=el(left,'div','cs-feedback '+this.statusKind,this.status||'');st.setAttribute('role','status');st.setAttribute('aria-live','polite');
     if(this.pendingSummary&&!this.savePending)button(left,'Retry saving progress',()=>this.saveSummary(),'cs-primary');
     const right=el(layout,'aside','cs-details');
-    this.renderCoach(right);
-    this.renderNotes(right);
+    if(!hidden){this.renderCoach(right);this.renderNotes(right);}
     this.renderDetails(right);
     if(visionControl)c.querySelector(`[data-vision-control="${visionControl}"]`)?.focus({preventScroll:true});
     if(focusedSquare)c.querySelector(`[data-square="${focusedSquare}"]`)?.focus({preventScroll:true});
@@ -677,6 +957,12 @@ class StudyView extends ItemView{
     details.open=this.visionSections.has(title);
     const controls=el(details,'div','cs-vision-controls');
     for(const [id,label] of options)this.renderVisionOption(controls,id,label);
+    if(options===relationshipOptions){
+      const filter=checkbox(controls,'Only show selected piece relationships',this.visionRelationshipFilter,value=>{
+        this.visionRelationshipFilter=value;this.render();
+      });
+      filter.dataset.visionControl='relationship-filter';
+    }
   }
   renderVisionControls(parent){
     const panel=el(parent,'div','cs-vision');
@@ -716,7 +1002,9 @@ class StudyView extends ItemView{
     }
     if(impact)el(panel,'small','cs-muted','+ gained, − lost. The impact layer replaces square coverage.');
     else el(panel,'small','cs-muted','Geometric coverage includes pinned pieces and adjacent king squares.');
-    if(this.visionOptions.has('attack'))el(panel,'small','cs-muted','Dashed attacks show geometric reach only. Solid arrows show captures if that side could move now.');
+    if(this.visionOptions.has('attack'))el(panel,'small','cs-muted','Dashed red shows geometric attacks, solid red shows captures if that side could move, and gold shows check.');
+    if(this.visionOptions.has('defense'))el(panel,'small','cs-muted','Dashed teal shows geometric defense. Solid teal shows a legal recapture after at least one available capture.');
+    if(this.visionRelationshipFilter&&(this.visionOptions.has('attack')||this.visionOptions.has('defense')))el(panel,'small','cs-muted','Select or inspect a piece to see its arrows.');
     if(this.visionOptions.has('unfavorable')||tacticalOptions.some(([id])=>this.visionOptions.has(id))){
       el(panel,'small','cs-muted','Patterns and exchange estimates are starting points for analysis.');
     }
@@ -754,13 +1042,15 @@ class StudyView extends ItemView{
     const label=sq=>names[vision.pieces.get(sq).piece.type]+' '+sq;
     const attackLabel=(edge,sq)=>{
       const active=vision.pieces.get(edge.from).piece.color===this.game.turn();
-      const status=edge.enPassant?'en passant':!edge.legal?'geometric':active?'legal capture':'capture if on move';
+      const status=edge.check?'check':edge.enPassant?'en passant':!edge.legal?'geometric':active?'legal capture':'capture if on move';
       return label(sq)+' ('+status+')';
     };
     const list=(title,items)=>{if(items.length)el(panel,'div','cs-muted',title+' · '+items.join(', '));};
     list('Attacks',relationships.attacks.map(edge=>attackLabel(edge,edge.to)));
     list('Attacked by',relationships.attackers.map(edge=>attackLabel(edge,edge.from)));
-    list('Defends',relationships.defenses.map(edge=>label(edge.to)));
+    const defenseLabel=(edge,sq)=>label(sq)+(edge.recapture?' (legal recapture available)':' (geometric)');
+    list('Defends',relationships.defenses.map(edge=>defenseLabel(edge,edge.to)));
+    list('Defended by',relationships.defenders.map(edge=>defenseLabel(edge,edge.from)));
     if(relationships.undefended)el(panel,'div','cs-muted','Undefended by friendly pieces');
     if(relationships.gain>0)el(panel,'div','cs-muted','Estimated exchange gain for the attacker · '+relationships.gain+' pawn units');
     for(const {kind,source,targets} of vision.tactics){
@@ -796,16 +1086,17 @@ class StudyView extends ItemView{
   }
   renderVisionArrows(board,axes,vision){
     if(!vision.pieces)return;
-    const inspected=this.visionInspect?this.inspectedSquare:null;
+    const selected=this.visionInspect?this.inspectedSquare:this.selected;
     for(const [kind,property] of [['attack','attacks'],['defense','defenses']]){
       if(!this.visionOptions.has(kind))continue;
       let edges=[...vision.pieces.values()].flatMap(piece=>piece[property]);
-      if(inspected)edges=edges.filter(({from,to})=>from===inspected||to===inspected);
-      if(kind==='defense')edges.sort((a,b)=>vision.pieces.get(b.to).attackers.length-vision.pieces.get(a.to).attackers.length);
-      else edges.sort((a,b)=>Number(!!b.legal)-Number(!!a.legal)||(b.gain||0)-(a.gain||0));
+      if(this.visionRelationshipFilter)edges=edges.filter(({from,to})=>from===selected||to===selected);
       if(!edges.length)continue;
       const svg=boardSvg(board,'cs-vision-arrows');
-      for(const edge of edges.slice(0,8))boardArrow(svg,axes,edge.from,edge.to,kind,kind==='attack'&&!edge.legal);
+      for(const edge of edges){
+        const geometric=kind==='attack'?!edge.legal&&!edge.check:!edge.recapture;
+        boardArrow(svg,axes,edge.from,edge.to,edge.check?'check':kind,geometric);
+      }
     }
   }
   renderBoard(parent,vision){
@@ -862,7 +1153,11 @@ class StudyView extends ItemView{
       }
       if(this.selected===sq)b.classList.add('cs-selected');
       if(this.lastMove&&(this.lastMove.from===sq||this.lastMove.to===sq))b.classList.add('cs-last');
-      if(p?.type==='k'&&p.color===this.game.turn()&&this.game.isCheck())b.classList.add('cs-check');
+      if(p?.type==='k'&&p.color===this.game.turn()&&this.game.isCheck()){
+        b.classList.add('cs-check');
+        b.setAttribute('aria-label',b.getAttribute('aria-label')+' in check');
+        if(vision)el(b,'span','cs-vision-check','+').setAttribute('aria-hidden','true');
+      }
       if(fi===0)el(b,'span','cs-rank',String(rank));if(ri===7)el(b,'span','cs-file-label',file);
       if(p){
         const glyph=el(b,'span','cs-piece '+(p.color==='w'?'cs-white':'cs-black'),pieces[p.type]);glyph.setAttribute('aria-hidden','true');
@@ -971,17 +1266,18 @@ class StudyView extends ItemView{
       const score=el(panel,'section','cs-panel');
       el(score,'h3','','This drill');
       const a=el(score,'div','cs-sessionstats');
-      for(const [v,t] of [[this.completed?1:0,'Completed'],[this.attempts-this.correct,'Missed moves'],[this.hints,'Hints']]){
+      for(const [v,t] of [[this.completed?1:0,'Completed'],[this.attempts-this.correct,'Missed moves'],[this.failedDecisions(),'Failed decisions'],[this.hints,'Hints']]){
         const b=el(a,'div','cs-stat');el(b,'strong','',String(v));el(b,'small','',t)
       }
-      if(this.completed){const p=progressFor(this.events,this.rep.id,this.line.id);el(score,'p','cs-muted',this.sessionKind==='trouble'?'Focused practice — no variation attempt or SRS change.':this.sessionKind==='extra'?'Extra practice — no SRS change.':dueLabel(p)+' · scheduled review');}
+      if(this.completed){const p=progressFor(this.events,this.rep.id,this.line.id);el(score,'p','cs-muted',['trouble','confusable'].includes(this.sessionKind)?'Focused practice — no variation attempt or SRS change.':['extra','mixed'].includes(this.sessionKind)?'No SRS change.':dueLabel(p)+(this.sessionKind==='lesson'?' · lesson':' · scheduled review'));}
     }
     const moves=el(panel,'section','cs-panel');
     el(moves,'h3','',this.mode==='review'?'Variation moves':'Moves played');
     const list=el(moves,'div','cs-moves');
     const show=this.mode==='review'?this.line.moves:this.history;
     if(!show.length)el(list,'span','cs-muted','No moves played yet.');
-    let startNum=Number(this.line.fen.split(' ')[5])||1,side=this.line.fen.split(' ')[1];
+    const start=this.sessionFen||this.line.fen;
+    let startNum=Number(start.split(' ')[5])||1,side=start.split(' ')[1];
     show.forEach((m,i)=>{
       if(side==='w'||i===0)el(list,'span','cs-movenum',startNum+(side==='b'?'…':'.'));
       if(this.mode==='review')button(list,m.san,()=>this.reviewAt(i+1),'cs-move '+(i===this.cursor-1?'cs-active-move':''));
@@ -995,6 +1291,11 @@ class StudyView extends ItemView{
       const alternatives=[...new Set((this.index.get(key(this.game.fen()))||[]).map(a=>a.move.san))];
       if(alternatives.length>1)el(moves,'p','cs-muted','Repertoire continuations: '+alternatives.join(', '));
     }
+    if(this.mode==='mixed'){
+      if(this.completed)el(panel,'p','cs-muted','Compatible variations · '+this.mixed.result().map(line=>line.title).join(', '));
+      return;
+    }
+    if(this.hideIdentity())return;
     const p=progressFor(this.events,this.rep.id,this.line.id);
     const track=el(panel,'section','cs-panel');
     el(track,'h3','','Variation progress');

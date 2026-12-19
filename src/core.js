@@ -1,8 +1,7 @@
 import { Chess } from 'chess.js';
 
 export { Chess };
-export const DAY=864e5;
-export const SCHEDULE=[1,3,7,14,30,60];
+export { DAY,progressFor,chooseLine } from './srs.js';
 export const START=new Chess().fen();
 export function hash(s) {
   let h=2166136261;
@@ -134,41 +133,6 @@ export function positionIndex(lines){
     result.get(pos).push({line,ply,move:m});
   });
   return result;
-}
-export function progressFor(events,repId,lineId){
-  const filtered=events.filter(e=>e.rep===repId&&e.line===lineId).sort((a,b)=>a.at-b.at||String(a.id).localeCompare(String(b.id)));
-  let streak=0,attempts=0,correct=0,hints=0,due=0,last=0,reviews=0,extra=0,lastReview=0,moveAttempts=0,correctMoves=0;
-  for(const e of filtered){
-    // Focused position practice is not a whole variation attempt or an SRS review.
-    if(e.kind==='trouble')continue;
-    // A finished line is one variation attempt, regardless of its length.
-    // Older v0.1 events stored move attempts in attempts/correct; retain those.
-    attempts++;if(e.perfect)correct++;
-    moveAttempts+=Number(e.moveAttempts??e.attempts)||0;
-    correctMoves+=Number(e.correctMoves??e.correct)||0;
-    hints+=Number(e.hints)||0;last=e.at;
-    // Extra practice never affects scheduling, even if a line is due.
-    // A legacy or scheduled event only counts if it began in the due window.
-    // This also prevents two devices from advancing the same due review twice.
-    const began=Number.isFinite(e.startedAt)?e.startedAt:e.at;
-    if(e.kind==='extra'||began<due||e.at<due){extra++;continue;}
-    reviews++;lastReview=e.at;
-    if(e.perfect){streak=Math.min(streak+1,SCHEDULE.length);due=e.at+SCHEDULE[streak-1]*DAY;}
-    else{streak=0;due=e.at+10*60e3;}
-  }
-  return{reviews,extra,streak,attempts,correct,hints,due,last,lastReview,moveAttempts,correctMoves,
-    accuracy:attempts?Math.round(100*correct/attempts):null,
-    moveAccuracy:moveAttempts?Math.round(100*correctMoves/moveAttempts):null};
-}
-export function chooseLine(lines,events,rep,lastId,now=Date.now(),dueOnly=true,random=Math.random){
-  let candidates=lines.map(line=>({line,p:progressFor(events,rep,line.id)}));
-  if(dueOnly)candidates=candidates.filter(a=>a.p.due<=now);
-  if(!candidates.length)return null;
-  if(candidates.length>1)candidates=candidates.filter(a=>a.line.id!==lastId);
-  // Unseen and difficult lines get priority; randomly sample from the best cohort.
-  candidates.sort((a,b)=>(a.p.reviews?1:0)-(b.p.reviews?1:0)||a.p.streak-b.p.streak||a.p.due-b.p.due);
-  let best=candidates.filter(a=>(a.p.reviews?1:0)===(candidates[0].p.reviews?1:0)&&a.p.streak===candidates[0].p.streak);
-  return best[Math.floor(random()*best.length)].line;
 }
 export const QUESTIONS=[
   ['why','Why is the repertoire move played here?'],

@@ -82,7 +82,7 @@ test('piece relationships retain blocked rays and distinguish pinned and unsafe 
   assert.deepEqual(pieces.get('e2').attacks,[{from:'e2',to:'c3',legal:false,enPassant:false,gain:null}]);
   assert(pieces.get('c3').attackedUndefended);
   assert.equal(pieces.get('c3').gain,0);
-  assert.deepEqual(pieces.get('e2').defenders,[{from:'e1',to:'e2'}]);
+  assert.deepEqual(pieces.get('e2').defenders,[{from:'e1',to:'e2',recapture:true}]);
   assert(!pieces.get('e8').attacks.some(edge=>edge.to==='e1'));
 
   const king=pieceRelationships(new Chess('7k/8/8/8/8/3p4/4K3/3r4 w - - 0 1'));
@@ -91,6 +91,13 @@ test('piece relationships retain blocked rays and distinguish pinned and unsafe 
 
   const ep=pieceRelationships(new Chess('7k/8/8/3pP3/8/8/8/K7 w - d6 0 2'));
   assert.deepEqual(ep.get('d5').attackers,[{from:'e5',to:'d5',legal:true,enPassant:true,gain:1}]);
+});
+
+test('checks are separate from legal captures and ordinary geometric attacks',()=>{
+  const check=new Chess('7k/8/8/8/8/8/8/K6R b - - 0 1');
+  const entry=pieceRelationships(check).get('h1');
+  assert.deepEqual(entry.attacks,[{from:'h1',to:'h8',legal:false,enPassant:false,gain:null,check:true}]);
+  assert.equal(pieceRelationships(check).get('h8').gain,0);
 });
 
 test('exchange estimates use piece values and legal recaptures instead of counts',()=>{

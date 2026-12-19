@@ -21,10 +21,18 @@ All three Board Vision stages are implemented and the package is versioned for r
 
 See the [testing and release guide](docs/TESTING.md) for local deployment to a test vault, compatibility checks, and the BRAT release procedure.
 
-## v0.4.0 · Known issues and follow-up
+## v0.4.0 · Learning and adaptive practice
+
+Implemented the stage scheduler, enrollment, lessons, dashboard, mixed practice, hidden names, and divergence practice. Review auto-replies, Board Vision relationship corrections, and progress-save retry fixes are included. Automated migration checks cover both earlier release formats. The package is versioned for release. Development-vault and device checks have yet to be recorded.
+
+### Remaining known issues and follow-up
 
 | Area | Current limitation | Follow-up |
 | --- | --- | --- |
 | Exchange estimates | Analysis stops after the first capture and three legal recaptures on the same square. It can miss longer exchanges and moves elsewhere. | Add fixtures for misleading estimates and use them to evaluate improvements to the calculation and its explanation. |
 | Tactical patterns | Skewer markers cover king skewers. Fork targets exclude pawns, and discoveries are identified from the last played move. | Review missed patterns against positions with clear positive and negative examples before expanding detection. |
 | Mobile and narrow panes | Automated touch coverage runs in Chromium. Overlay readability, touch input, and clipboard, audio, and worker behavior still need verification in Obsidian on iOS. | Record device results and prioritize any reproducible usability or host issues. |
+
+## v0.6.0 · Community plugin compatibility and publication
+
+Dedicated compatibility and community plugin publication work is deferred to this release.
